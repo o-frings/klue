@@ -1,0 +1,77 @@
+=== START-METHOD DIVERGENCE (2026-10-26 20:24) ===
+72 design x condition cells, 432 fits, 1.9 min on 4 cores
+
+---- blocked design ----
+check vs stored multistart LL (rp_LL): K matches in 36/36; best-of-six minus stored: min -0.0000, median 0.0000, max 0.0000; |diff| > 0.01 in 0 conditions
+
+per method: share of the 36 conditions at the best of six (within 0.1 LL), unique best (ahead by > 0.1), and first-max win share
+            at_best unique_best first_max_win converged
+kmeans        100.0           0          25.0       100
+gmm            94.4           0          19.4       100
+hc_ward        97.2           0           8.3       100
+hc_complete    91.7           0          13.9       100
+hc_average     77.8           0           8.3       100
+pam            97.2           0          25.0       100
+
+agreement: all six within 0.1 LL in 28/36 conditions; mean methods at best 5.58; at least two methods tied within 1e-4 in 36/36
+spread (best minus worst LL): median 0.00, mean 55.73, max 607.12; conditions with spread > 1 LL: 8, > 10 LL: 7
+
+by design factor: mean methods at best (of 6), mean spread, share of conditions with all six at best
+true_K :
+ level methods_at_best mean_spread all_six
+     3            5.75      101.09      83
+     4            5.75       58.12      83
+     5            5.25        7.97      67
+kappa :
+ level methods_at_best mean_spread all_six
+  0.50            5.25        7.97      67
+  0.75            6.00        0.00     100
+  1.00            5.50      159.20      67
+sigma :
+ level methods_at_best mean_spread all_six
+  0.15            5.67       93.60      72
+  0.25            5.50       17.85      83
+
+per method at-best share by K*:
+  kmeans gmm hc_ward hc_complete hc_average pam
+3    100 100     100          92         83 100
+4    100  92     100         100         83 100
+5    100  92      92          83         67  92
+
+---- randomised design ----
+check vs stored multistart LL (rp_LL): K matches in 36/36; best-of-six minus stored: min 0.0000, median 0.0000, max 0.0000; |diff| > 0.01 in 0 conditions
+
+per method: share of the 36 conditions at the best of six (within 0.1 LL), unique best (ahead by > 0.1), and first-max win share
+            at_best unique_best first_max_win converged
+kmeans         94.4         2.8          25.0       100
+gmm            91.7         0.0          44.4       100
+hc_ward        91.7         0.0           8.3       100
+hc_complete    86.1         0.0           2.8       100
+hc_average     41.7         0.0           2.8       100
+pam            91.7         0.0          16.7       100
+
+agreement: all six within 0.1 LL in 14/36 conditions; mean methods at best 4.97; at least two methods tied within 1e-4 in 35/36
+spread (best minus worst LL): median 11.00, mean 49.58, max 239.27; conditions with spread > 1 LL: 22, > 10 LL: 19
+
+by design factor: mean methods at best (of 6), mean spread, share of conditions with all six at best
+true_K :
+ level methods_at_best mean_spread all_six
+     3            5.75       23.43      75
+     4            5.08       72.59      33
+     5            4.08       52.73       8
+kappa :
+ level methods_at_best mean_spread all_six
+  0.50            4.08       18.66      25
+  0.75            5.33       39.25      42
+  1.00            5.50       90.84      50
+sigma :
+ level methods_at_best mean_spread all_six
+  0.15            4.89       52.65      33
+  0.25            5.06       46.51      44
+
+per method at-best share by K*:
+  kmeans gmm hc_ward hc_complete hc_average pam
+3    100 100     100         100         75 100
+4    100 100      92          92         33  92
+5     83  75      83          67         17  83
+
