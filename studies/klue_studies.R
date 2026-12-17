@@ -215,12 +215,16 @@ klue_study_main <- function(true_K_values = c(1, 2, 3, 4, 5),
                             dgp = DGP_DEFAULT, sep_profile = NULL,
                             blocked = TRUE, n_cards = 48L, n_blocks = 4L,
                             seg_scale = NULL, T_random = 20L,
-                            verbose = TRUE, n_cores = .klue_cores()) {
+                            verbose = TRUE, n_cores = .klue_cores(),
+                            design = NULL) {
   # Realistic-DCE baseline (blocked = TRUE, default): ONE blocked D-efficient
   # design shared across the study; T per respondent = block size. blocked =
   # FALSE reproduces the per-respondent random-attribute path (T = T_random).
-  design <- if (blocked)
-    klue_design(n_cards = n_cards, n_blocks = n_blocks, dgp = dgp) else NULL
+  # A design passed in (e.g. klue_design(algorithm = "swap"), saved once by a
+  # chunked runner) replaces the default klue_design() call.
+  if (!is.null(design) && !blocked) stop("klue_study_main: a design needs blocked = TRUE")
+  if (is.null(design) && blocked)
+    design <- klue_design(n_cards = n_cards, n_blocks = n_blocks, dgp = dgp)
   # K=1: kappa irrelevant (no segments), fixed at 0 to avoid redundant runs.
   if (1L %in% true_K_values) {
     conditions <- rbind(

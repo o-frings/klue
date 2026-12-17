@@ -72,7 +72,11 @@ sys.source("dev/compare_packages.R", envir = globalenv())  # functions only (gua
 options(mc.cores = 1L)
 
 DGP    <- klue_dgp(n_generic = 4, n_alternatives = 3)
-DESIGN <- klue_design(n_cards = 48L, n_blocks = 4L, dgp = DGP)  # one shared design
+source("dev/_design_variant.R")   # KLUE_DESIGN_FILE / KLUE_OUT_TAG / KLUE_SHARD; unset = as before
+V <- design_variant("stress_replicate_blocked", "rds", "output")
+DESIGN <- if (is.null(V$design)) klue_design(n_cards = 48L, n_blocks = 4L, dgp = DGP) else V$design  # one shared design
+if (!all(dim(DESIGN$cards)[2:3] == c(DGP$n_alternatives, DGP$n_beta)))
+  stop("the design's cards do not match DGP (alternatives x coefficients)")
 SEEDS  <- 1:10   # 10 seeds/rung for tighter stress estimates (editor flagged thin replication)
 RUNGS  <- list(
   list(label = "moderate",  K = 4, kap = 0.75, sig = 0.25),
@@ -80,7 +84,7 @@ RUNGS  <- list(
   list(label = "very_hard", K = 5, kap = 0.30, sig = 0.35)
 )
 N_PER_CLASS <- 60L
-OUT <- "output/stress_replicate_blocked.rds"
+OUT <- V$part   # untagged: output/stress_replicate_blocked.rds
 
 # Ladder arms: name -> function(db, K, cell_seed) -> list(LL, converged, seconds).
 METHODS <- list(
@@ -139,42 +143,49 @@ if (!dir.exists("output")) dir.create("output")
 # The seed loop variable is not called `s`: a global `s` only makes Apollo warn
 # that a global object is used inside apollo_probabilities (the class loop
 # index), but the warnings clutter the log.
-for (r in RUNGS) {
-  for (sd_i in SEEDS) {
-    key  <- paste0(r$label, "|seed", sd_i)
-    cell <- results[[key]]
-    todo <- setdiff(names(METHODS), names(cell$LL))
-    if (!length(todo)) { stamp("SKIP %s (all %d methods done)", key,
-                               length(METHODS)); next }
-    stamp("RUN  %s  (K=%d kap=%.2f sig=%.2f, blocked)  methods: %s",
-          key, r$K, r$kap, r$sig, paste(todo, collapse = ", "))
-    seed_i <- as.integer(1000 * r$K + 100 * (r$kap * 100) + sd_i)
-    d <- klue_simulate(N_per_class = N_PER_CLASS, true_K = r$K,
-                       separation = r$kap, heterogeneity = r$sig,
-                       seed = seed_i, dgp = DGP, design = DESIGN)
-    db <- d$database
+# Cells in the order of the former nested loops (rungs outer, seeds inner); a
+# tagged shard takes every n-th cell and skips cells saved in any part.
+CELLS <- expand.grid(seed = SEEDS, rung = seq_along(RUNGS))
+cell_key <- function(ci) paste0(RUNGS[[CELLS$rung[ci]]]$label, "|seed", CELLS$seed[ci])
+saved <- V$saved(); saved <- if (is.null(saved)) list() else lapply(saved, migrate_cell)
+for (ci in V$mine(nrow(CELLS))) {
+  if (V$stopped()) { stamp("stop file found: ending before the next cell"); break }
+  r <- RUNGS[[CELLS$rung[ci]]]; sd_i <- CELLS$seed[ci]
+  key  <- cell_key(ci)
+  cell <- results[[key]] %||% saved[[key]]
+  todo <- setdiff(names(METHODS), names(cell$LL))
+  if (!length(todo)) { stamp("SKIP %s (all %d methods done)", key,
+                             length(METHODS)); next }
+  stamp("RUN  %s  (K=%d kap=%.2f sig=%.2f, blocked)  methods: %s",
+        key, r$K, r$kap, r$sig, paste(todo, collapse = ", "))
+  seed_i <- as.integer(1000 * r$K + 100 * (r$kap * 100) + sd_i)
+  d <- klue_simulate(N_per_class = N_PER_CLASS, true_K = r$K,
+                     separation = r$kap, heterogeneity = r$sig,
+                     seed = seed_i, dgp = DGP, design = DESIGN)
+  db <- d$database
 
-    fits <- lapply(setNames(todo, todo), run_method, db, r$K, seed_i)
-    LL   <- c(cell$LL,   vapply(fits, function(x) as.numeric(x$LL), numeric(1)))
-    secs <- c(cell$secs, vapply(fits, function(x) as.numeric(x$seconds), numeric(1)))
-    LL   <- LL[names(METHODS)]; secs <- secs[names(METHODS)]
+  fits <- lapply(setNames(todo, todo), run_method, db, r$K, seed_i)
+  LL   <- c(cell$LL,   vapply(fits, function(x) as.numeric(x$LL), numeric(1)))
+  secs <- c(cell$secs, vapply(fits, function(x) as.numeric(x$seconds), numeric(1)))
+  LL   <- LL[names(METHODS)]; secs <- secs[names(METHODS)]
 
-    old_best <- cell$best
-    best <- suppressWarnings(max(LL[is.finite(LL)]))
-    if (is.finite(old_best %||% NA_real_) && best > old_best + 1e-6)
-      stamp("  NOTE %s: new method improved the best LL by %+.3f -- existing gaps shift",
-            key, best - old_best)
+  old_best <- cell$best
+  best <- suppressWarnings(max(LL[is.finite(LL)]))
+  if (is.finite(old_best %||% NA_real_) && best > old_best + 1e-6)
+    stamp("  NOTE %s: new method improved the best LL by %+.3f -- existing gaps shift",
+          key, best - old_best)
 
-    upd <- if (is.null(cell)) list(rung = r$label, seed = sd_i, K = r$K,
-                                   kap = r$kap, sig = r$sig, corr = NULL) else cell
-    upd$best <- best; upd$LL <- LL; upd$gap <- LL - best; upd$secs <- secs
-    upd$harness <- "apollo_std"
-    results[[key]] <- upd
-    saveRDS(results, OUT)
-    stamp("  done %s : gaps  %s", key,
-          paste(sprintf("%s=%+.2f", names(METHODS), upd$gap), collapse = "  "))
-  }
+  upd <- if (is.null(cell)) list(rung = r$label, seed = sd_i, K = r$K,
+                                 kap = r$kap, sig = r$sig, corr = NULL) else cell
+  upd$best <- best; upd$LL <- LL; upd$gap <- LL - best; upd$secs <- secs
+  upd$harness <- "apollo_std"
+  results[[key]] <- upd
+  saveRDS(results, paste0(OUT, ".tmp")); file.rename(paste0(OUT, ".tmp"), OUT)  # atomic save
+  stamp("  done %s : gaps  %s", key,
+        paste(sprintf("%s=%+.2f", names(METHODS), upd$gap), collapse = "  "))
 }
+results <- V$finish(results, names, vapply(seq_len(nrow(CELLS)), cell_key, character(1)))
+if (is.null(results)) { stamp("this shard is done; other cells are still running or not yet saved"); quit(save = "no") }
 
 # ---- aggregate: mean gap and "stuck" rate (gap < -0.5) per rung x method ------
 stamp("ALL CELLS DONE - aggregating")

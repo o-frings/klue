@@ -29,18 +29,22 @@
 suppressMessages(suppressWarnings(pkgload::load_all("klue", quiet = TRUE)))
 source("dev/pinned_versions.R"); check_pinned_versions(c("apollo", "idefix", "mclust", "cluster"))  # stops on drift
 OUT <- "output"; if (!dir.exists(OUT)) dir.create(OUT, recursive = TRUE)
-CSV <- file.path(OUT, "discrete_mmnl_blocked.csv")
+source("dev/_design_variant.R")   # KLUE_DESIGN_FILE / KLUE_OUT_TAG / KLUE_SHARD; unset = as before
+V <- design_variant("discrete_mmnl_blocked", "csv", OUT)
+CSV <- V$part
 options(klue.cores = 1L)   # LCMNL side single-core (the old N_CORES_LCMNL namespace poke was a silent no-op)
 stamp <- function(m) { cat(sprintf("[%s] %s\n", format(Sys.time(), "%H:%M:%S"), m)); flush.console() }
 
-design <- klue_design(n_cards = 48L, n_blocks = 4L)
+design <- if (is.null(V$design)) klue_design(n_cards = 48L, n_blocks = 4L) else V$design
 conds <- expand.grid(true_K = c(2, 3, 4, 5), kappa = c(0.50, 0.75, 1.0, 1.25),
                      sigma = c(0.15, 0.25), rep = 1:2)   # 64 discrete cells
-done <- if (file.exists(CSV)) { d0 <- read.csv(CSV); paste(d0$true_K,d0$kappa,d0$sigma,d0$rep) } else character(0)
+key_of <- function(d) paste(d$true_K, d$kappa, d$sigma, d$rep)
+done <- { d0 <- V$saved(); if (is.null(d0)) character(0) else key_of(d0) }
 rows <- if (file.exists(CSV)) read.csv(CSV) else NULL
-stamp(sprintf("Gap B: discrete LCMNL-vs-MMNL (blocked), %d cells, 1 core", nrow(conds)))
+stamp(sprintf("Gap B: discrete LCMNL-vs-MMNL (blocked, %s), %d cells, 1 core", V$label, nrow(conds)))
 
-for (i in seq_len(nrow(conds))) {
+for (i in V$mine(nrow(conds))) {
+  if (V$stopped()) { stamp("stop file found: ending before the next cell"); break }
   tK <- conds$true_K[i]; kap <- conds$kappa[i]; sig <- conds$sigma[i]; rp <- conds$rep[i]
   key <- paste(tK, kap, sig, rp)
   if (key %in% done) { stamp(sprintf("SKIP K=%d kap=%.2f sig=%.2f rep=%d", tK,kap,sig,rp)); next }
@@ -59,10 +63,13 @@ for (i in seq_len(nrow(conds))) {
   row <- data.frame(true_K=tK, kappa=kap, sigma=sig, rep=rp, mnl_bic=mnl_bic,
                     lc_bic=lc_bic, lc_C=lc_C, mmnl_bic=mm_bic, winner=winner,
                     lcmnl_preferred = (lc_bic < mnl_bic && lc_bic < mm_bic), stringsAsFactors=FALSE)
-  rows <- rbind(rows, row); write.csv(rows, CSV, row.names = FALSE)
+  rows <- rbind(rows, row)
+  write.csv(rows, paste0(CSV, ".tmp"), row.names = FALSE); file.rename(paste0(CSV, ".tmp"), CSV)  # atomic save
   stamp(sprintf("DONE  K=%d kap=%.2f sig=%.2f rep=%d -> winner=%s (LCMNL[C%d]=%.0f MMNL=%.0f MNL=%.0f)",
                 tK,kap,sig,rp, winner, lc_C, lc_bic, mm_bic, mnl_bic))
 }
+rows <- V$finish(rows, key_of, key_of(conds))
+if (is.null(rows)) { stamp("this shard is done; other cells are still running or not yet saved"); quit(save = "no") }
 stamp("ALL DONE")
 rows$winner <- sub("\\..*","",rows$winner)
 cat("\n=== Discrete DGPs, blocked design: model preference ===\n"); print(table(rows$winner))

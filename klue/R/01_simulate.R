@@ -48,6 +48,17 @@ generate_segment_deviations <- function(K_classes, n_beta = 5L) {
 #' respondents in a block face identical cards. This is the realistic-DCE
 #' baseline. Requires the idefix package.
 #'
+#' \code{algorithm = "modfed"} (the default) runs idefix's modified Federov
+#' search, which keeps no attribute level balance and can return cards with
+#' identical or dominated alternatives, and splits the cards into blocks at
+#' random. \code{algorithm = "swap"} builds the design the way the Ngene manual
+#' describes an unlabelled design: every alternative's attribute column is level
+#' balanced; no card holds identical alternatives, an alternative weakly
+#' dominated under the signs of the prior mean, or a repeat of another card; the
+#' D-error is lowered by swapping two levels within one column; and the blocks
+#' come from the blocking column with the smallest summed absolute correlation
+#' with the attribute columns (Ngene's \code{;block = minsum}).
+#'
 #' @param n_cards Total number of choice cards (sets) in the design. Must be a
 #'   multiple of \code{n_blocks}.
 #' @param n_blocks Number of blocks the cards are split into. Each respondent
@@ -60,19 +71,35 @@ generate_segment_deviations <- function(K_classes, n_beta = 5L) {
 #'   coefficients) gives a Bayesian D-efficient design with the D-error
 #'   averaged over the draws. Defaults to \code{dgp$beta_bar} when \code{NULL}.
 #' @param n_lvls Number of attribute levels per attribute.
-#' @param n_start Number of random starting designs for the Modfed search.
+#' @param n_start Number of random starting designs for the search.
 #' @param seed Integer seed for reproducible design construction and blocking.
+#' @param algorithm \code{"modfed"} or \code{"swap"}; see Details.
+#' @param n_iter Swap proposals per start (\code{algorithm = "swap"} only).
 #' @return A list with elements \code{cards} (an \code{n_cards} by
 #'   \code{n_alternatives} by \code{n_beta} array of attribute values),
 #'   \code{blocks} (a list mapping each block to its card indices), \code{T}
 #'   (cards per block), \code{n_cards}, \code{n_blocks}, \code{dgp}, and
 #'   \code{Derror} (the D-error of the chosen design: Bayesian when
-#'   \code{priors} is a matrix of draws, local otherwise).
+#'   \code{priors} is a matrix of draws, local otherwise). With
+#'   \code{algorithm = "swap"} also \code{algorithm} and \code{block_cor}, the
+#'   largest absolute correlation between the blocking column and an attribute
+#'   column.
 #' @export
 klue_design <- function(n_cards = 48L, n_blocks = 4L,
                         dgp = DGP_DEFAULT, priors = NULL,
-                        n_lvls = 4L, n_start = 8L, seed = 20240601L) {
+                        n_lvls = 4L, n_start = 8L, seed = 20240601L,
+                        algorithm = c("modfed", "swap"), n_iter = 60000L) {
+  algorithm <- match.arg(algorithm)
   stopifnot(n_cards %% n_blocks == 0L)
+  if (algorithm == "swap") {
+    if (is.null(priors)) priors <- dgp$beta_bar
+    pd <- if (is.matrix(priors)) priors else matrix(priors, nrow = 1)
+    if (ncol(pd) != dgp$n_beta)
+      stop("klue_design: priors must have ", dgp$n_beta,
+           " columns (n_beta); got ", ncol(pd))
+    set.seed(seed)
+    return(.design_swap(n_cards, n_blocks, dgp, pd, n_lvls, n_start, n_iter))
+  }
   if (!requireNamespace("idefix", quietly = TRUE))
     stop("Package 'idefix' is required for the blocked D-efficient design (klue_design).")
   if (is.null(priors)) priors <- dgp$beta_bar
@@ -100,6 +127,86 @@ klue_design <- function(n_cards = 48L, n_blocks = 4L,
   list(cards = cards, blocks = blocks, T = n_cards %/% n_blocks,
        n_cards = n_cards, n_blocks = n_blocks, dgp = dgp,
        Derror = D$BestDesign$DB.error)
+}
+
+# klue_design(algorithm = "swap"). Levels as in the modfed path; the D-error is
+# idefix's (det of the summed MNL information)^(-1/n_beta), averaged over the
+# prior draws. A swap that breaks a card rule is never accepted once the rules
+# hold, because each broken rule costs 1 and a D-error change is far smaller.
+.design_swap <- function(n_cards, n_blocks, dgp, pd, n_lvls, n_start, n_iter) {
+  J <- dgp$n_alternatives; K <- dgp$n_beta; S <- n_cards; R <- nrow(pd)
+  lv <- c(rep(list(seq(-1, 1, length.out = n_lvls)), dgp$n_generic),
+          list(seq(0.1, 0.9, length.out = n_lvls)))
+  sg <- sign(colMeans(pd))
+  X_of <- function(idx, s) vapply(seq_len(K), function(k) lv[[k]][idx[s, , k]], numeric(J))
+  info_of <- function(X) lapply(seq_len(R), function(q) {
+    v <- drop(X %*% pd[q, ]); p <- exp(v - max(v)); p <- p / sum(p)
+    Xc <- sweep(X, 2L, colSums(p * X)); crossprod(Xc, p * Xc)
+  })
+  dom <- function(a, b) all((sg * (a - b))[sg != 0] >= 0)   # a weakly dominates b
+  rules_of <- function(X) {
+    v <- 0L
+    for (a in 1:(J - 1L)) for (b in (a + 1L):J)
+      if (dom(X[a, ], X[b, ]) || dom(X[b, ], X[a, ])) v <- v + 1L
+    v                                    # identical alternatives count here too
+  }
+  key_of <- function(X) paste(sort(apply(X, 1L, paste, collapse = ",")), collapse = "|")
+  db_of <- function(It) {
+    d <- vapply(It, det, numeric(1))
+    if (any(!is.finite(d) | d <= 0)) Inf else mean(d^(-1 / K))
+  }
+  one_start <- function() {
+    idx <- array(0L, c(S, J, K))
+    for (j in 1:J) for (k in 1:K) idx[, j, k] <- sample(rep_len(seq_len(n_lvls), S))
+    Xs <- lapply(seq_len(S), function(s) X_of(idx, s))
+    Is <- lapply(Xs, info_of)
+    It <- lapply(seq_len(R), function(q) Reduce(`+`, lapply(Is, `[[`, q)))
+    vs <- vapply(Xs, rules_of, integer(1)); ks <- vapply(Xs, key_of, character(1))
+    broken <- function(vs, ks) sum(vs) + (S - length(unique(ks)))
+    obj <- db_of(It) + broken(vs, ks)
+    for (it in seq_len(n_iter)) {
+      j <- sample.int(J, 1L); k <- sample.int(K, 1L); r <- sample.int(S, 2L)
+      if (idx[r[1], j, k] == idx[r[2], j, k]) next
+      nidx <- idx
+      nidx[r[1], j, k] <- idx[r[2], j, k]; nidx[r[2], j, k] <- idx[r[1], j, k]
+      nX <- lapply(r, function(s) X_of(nidx, s)); nI <- lapply(nX, info_of)
+      nIt <- lapply(seq_len(R), function(q)
+        It[[q]] - Is[[r[1]]][[q]] - Is[[r[2]]][[q]] + nI[[1]][[q]] + nI[[2]][[q]])
+      nvs <- vs; nvs[r] <- vapply(nX, rules_of, integer(1))
+      nks <- ks; nks[r] <- vapply(nX, key_of, character(1))
+      nobj <- db_of(nIt) + broken(nvs, nks)
+      if (nobj < obj) { idx <- nidx; Is[r] <- nI; It <- nIt; vs <- nvs; ks <- nks; obj <- nobj }
+    }
+    list(idx = idx, db = db_of(It), broken = broken(vs, ks))
+  }
+  starts <- lapply(seq_len(n_start), function(i) one_start())
+  ok <- vapply(starts, function(x) x$broken == 0 && is.finite(x$db), logical(1))
+  if (!any(ok))
+    stop("klue_design(algorithm = \"swap\"): no start reached a design without identical, ",
+         "dominated or repeated cards; raise n_iter or n_start")
+  best <- starts[ok][[which.min(vapply(starts[ok], function(x) x$db, numeric(1)))]]
+  cards <- array(0, dim = c(S, J, K))
+  for (s in seq_len(S)) cards[s, , ] <- X_of(best$idx, s)
+  # Blocks: the blocking column with the smallest summed |correlation| with the
+  # J * K attribute columns, best of 10 swap searches.
+  cols  <- do.call(cbind, lapply(seq_len(J), function(j) cards[, j, ]))
+  score <- function(b) sum(abs(cor(b, cols)))
+  blk <- NULL; best_sc <- Inf
+  for (st in 1:10) {
+    b <- sample(rep(seq_len(n_blocks), S %/% n_blocks)); sc <- score(b)
+    for (it in 1:20000) {
+      r <- sample.int(S, 2L); if (b[r[1]] == b[r[2]]) next
+      nb <- b; nb[r] <- b[rev(r)]; ns <- score(nb)
+      if (ns < sc) { b <- nb; sc <- ns }
+    }
+    if (sc < best_sc) { blk <- b; best_sc <- sc }
+  }
+  blocks <- lapply(seq_len(n_blocks), function(g) {
+    ids <- which(blk == g); ids[sample.int(length(ids))]
+  })
+  list(cards = cards, blocks = blocks, T = S %/% n_blocks,
+       n_cards = S, n_blocks = n_blocks, dgp = dgp, Derror = best$db,
+       algorithm = "swap", block_cor = max(abs(cor(blk, cols))))
 }
 
 # Individual betas around the class means; price truncated at -0.1.

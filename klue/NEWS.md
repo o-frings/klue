@@ -1,3 +1,13 @@
+# klue (development version)
+
+- `klue_design()` takes `algorithm = "swap"`, which builds the design the way
+  the Ngene manual describes an unlabelled design: level-balanced attribute
+  columns; no card with identical alternatives, an alternative dominated under
+  the signs of the prior, or a repeat of another card; and blocks from the
+  blocking column least correlated with the attributes (Ngene's
+  `;block = minsum`). `n_iter` sets the swap proposals per start. The default,
+  `"modfed"`, is unchanged.
+
 # klue 0.10.0 (2026-09-29)
 
 `klue_mmnl()` now estimates the mixed logit the way Apollo's own example

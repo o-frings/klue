@@ -11,7 +11,9 @@ klue_design(
   priors = NULL,
   n_lvls = 4L,
   n_start = 8L,
-  seed = 20240601L
+  seed = 20240601L,
+  algorithm = c("modfed", "swap"),
+  n_iter = 60000L
 )
 }
 \arguments{
@@ -32,9 +34,13 @@ averaged over the draws. Defaults to \code{dgp$beta_bar} when \code{NULL}.}
 
 \item{n_lvls}{Number of attribute levels per attribute.}
 
-\item{n_start}{Number of random starting designs for the Modfed search.}
+\item{n_start}{Number of random starting designs for the search.}
 
 \item{seed}{Integer seed for reproducible design construction and blocking.}
+
+\item{algorithm}{\code{"modfed"} or \code{"swap"}; see Details.}
+
+\item{n_iter}{Swap proposals per start (\code{algorithm = "swap"} only).}
 }
 \value{
 A list with elements \code{cards} (an \code{n_cards} by
@@ -42,7 +48,10 @@ A list with elements \code{cards} (an \code{n_cards} by
   \code{blocks} (a list mapping each block to its card indices), \code{T}
   (cards per block), \code{n_cards}, \code{n_blocks}, \code{dgp}, and
   \code{Derror} (the D-error of the chosen design: Bayesian when
-  \code{priors} is a matrix of draws, local otherwise).
+  \code{priors} is a matrix of draws, local otherwise). With
+  \code{algorithm = "swap"} also \code{algorithm} and \code{block_cor}, the
+  largest absolute correlation between the blocking column and an attribute
+  column.
 }
 \description{
 One locally-D-efficient design is constructed for the whole study (the
@@ -50,4 +59,16 @@ analyst designs around population means, NOT the unknown latent classes),
 then split into blocks. Each respondent answers one block, so all
 respondents in a block face identical cards. This is the realistic-DCE
 baseline. Requires the idefix package.
+}
+\details{
+\code{algorithm = "modfed"} (the default) runs idefix's modified Federov
+search, which keeps no attribute level balance and can return cards with
+identical or dominated alternatives, and splits the cards into blocks at
+random. \code{algorithm = "swap"} builds the design the way the Ngene manual
+describes an unlabelled design: every alternative's attribute column is level
+balanced; no card holds identical alternatives, an alternative weakly
+dominated under the signs of the prior mean, or a repeat of another card; the
+D-error is lowered by swapping two levels within one column; and the blocks
+come from the blocking column with the smallest summed absolute correlation
+with the attribute columns (Ngene's \code{;block = minsum}).
 }

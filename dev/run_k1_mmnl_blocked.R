@@ -25,22 +25,26 @@
 suppressMessages(suppressWarnings(pkgload::load_all("klue", quiet = TRUE)))
 source("dev/pinned_versions.R"); check_pinned_versions(c("apollo", "idefix", "mclust", "cluster"))  # stops on drift
 OUT <- "output"; if (!dir.exists(OUT)) dir.create(OUT, recursive = TRUE)
-CSV <- file.path(OUT, "k1_mmnl_blocked_full.csv")  # full K*=1 grid; keeps the old 9-cell file
+source("dev/_design_variant.R")   # KLUE_DESIGN_FILE / KLUE_OUT_TAG / KLUE_SHARD; unset = as before
+V <- design_variant("k1_mmnl_blocked_full", "csv", OUT)
+CSV <- V$part  # untagged: output/k1_mmnl_blocked_full.csv, the full K*=1 grid; keeps the old 9-cell file
 options(klue.cores = 1L)   # LCMNL side single-core (the old N_CORES_LCMNL namespace poke was a silent no-op)
 sleep_s <- as.numeric(Sys.getenv("KLUE_SLEEP", "120"))                    # cooling pause
 stamp <- function(m) { cat(sprintf("[%s] %s\n", format(Sys.time(), "%H:%M:%S"), m)); flush.console() }
 
 # One blocked D-efficient design, shared (matches the main blocked baseline).
-design <- klue_design(n_cards = 48L, n_blocks = 4L)
+design <- if (is.null(V$design)) klue_design(n_cards = 48L, n_blocks = 4L) else V$design
 
 conds <- expand.grid(sigma = c(0.10, 0.15, 0.20, 0.25), rep = 1:20)  # all K*=1 blocked conditions (4 sigma x 20 reps = 80), matching the main blocked study
-done <- if (file.exists(CSV)) { d0 <- read.csv(CSV); paste(d0$sigma, d0$rep) } else character(0)
+key_of <- function(d) paste(d$sigma, d$rep)
+done <- { d0 <- V$saved(); if (is.null(d0)) character(0) else key_of(d0) }
 rows <- if (file.exists(CSV)) read.csv(CSV) else NULL
 
-stamp(sprintf("B: K*=1 MMNL confirmation (blocked), %d cells, 1 core, BLAS=1, sleep=%gs between cells",
-              nrow(conds), sleep_s))
+stamp(sprintf("B: K*=1 MMNL confirmation (blocked, %s), %d cells, 1 core, BLAS=1, sleep=%gs between cells",
+              V$label, nrow(conds), sleep_s))
 
-for (i in seq_len(nrow(conds))) {
+for (i in V$mine(nrow(conds))) {
+  if (V$stopped()) { stamp("stop file found: ending before the next cell"); break }
   sig <- conds$sigma[i]; rp <- conds$rep[i]
   key <- paste(sig, rp)
   if (key %in% done) { stamp(sprintf("SKIP sigma=%.2f rep=%d (done)", sig, rp)); next }
@@ -67,13 +71,16 @@ for (i in seq_len(nrow(conds))) {
                     lc_C = lc_C, mmnl_bic = mm_bic, winner = winner,
                     lcmnl_overselects = lc_bic < mnl_bic, stringsAsFactors = FALSE)
   rows <- rbind(rows, row)
-  write.csv(rows, CSV, row.names = FALSE)   # incremental save
+  write.csv(rows, paste0(CSV, ".tmp"), row.names = FALSE)   # incremental save, atomic:
+  file.rename(paste0(CSV, ".tmp"), CSV)                     # a stop never truncates the CSV
   stamp(sprintf("DONE sigma=%.2f rep=%d -> winner=%s (MNL=%.0f LCMNL[C%d]=%.0f MMNL=%.0f)",
                 sig, rp, winner, mnl_bic, lc_C, lc_bic, mm_bic))
 
-  if (i < nrow(conds)) { stamp(sprintf("cooling %gs ...", sleep_s)); Sys.sleep(sleep_s) }
+  if (i < nrow(conds) && sleep_s > 0) { stamp(sprintf("cooling %gs ...", sleep_s)); Sys.sleep(sleep_s) }
 }
 
+rows <- V$finish(rows, key_of, key_of(conds))
+if (is.null(rows)) { stamp("this shard is done; other cells are still running or not yet saved"); quit(save = "no") }
 stamp("ALL DONE")
 cat("\n=== K*=1 (continuous) model preference under blocked design ===\n")
 print(table(rows$winner))
