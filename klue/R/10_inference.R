@@ -240,20 +240,62 @@ klue_mean_fn <- function(fit, label) {
 #' in an MNL the ratio, in an LCMNL its share-weighted mean over the classes
 #' (the population mean), or one class's ratio with \code{class}. Common
 #' coefficients enter every class with the same value.
+#'
+#' \code{keep} averages over some classes only, for example those whose cost
+#' coefficient is significantly negative. A class whose cost coefficient is
+#' near zero has a very large willingness to pay, and one positive gives it the
+#' wrong sign; either can dominate the population mean. \code{left_out} says
+#' what the mean does with the classes left out. With \code{"rescale"} (the
+#' default) the kept classes' shares are rescaled to sum to one, so the mean
+#' describes the respondents of those classes. With \code{"zero"} the left-out
+#' classes count with a willingness to pay of zero, so the mean still describes
+#' the whole sample.
 #' @param fit An MNL or constant-share LCMNL klue fit.
 #' @param num Named weights over coefficient labels (constants included).
 #' @param den Label of the denominator; default the fit's price coefficient.
 #' @param scale Multiplier (e.g. currency units). Default \code{1}.
 #' @param class Optional class number for that class's ratio.
+#' @param keep Optional class numbers to average over; default all classes.
+#'   Not together with \code{class}.
+#' @param left_out \code{"rescale"} (default) or \code{"zero"}: how the mean
+#'   treats the classes not in \code{keep}.
+#' @examples
+#' \dontrun{
+#' # Population mean over classes 1 and 3, leaving out class 2
+#' klue_nlcom(fit, klue_wtp_fn(fit, c(forest = 1), keep = c(1, 3)))
+#' # The same, with class 2 counted at zero willingness to pay
+#' klue_nlcom(fit, klue_wtp_fn(fit, c(forest = 1), keep = c(1, 3), left_out = "zero"))
+#' }
 #' @export
-klue_wtp_fn <- function(fit, num, den = NULL, scale = 1, class = NULL) {
+klue_wtp_fn <- function(fit, num, den = NULL, scale = 1, class = NULL, keep = NULL,
+                        left_out = c("rescale", "zero")) {
   L <- .fit_layout(fit)
   if (is.null(den)) den <- sub("_class1$", "", fit$price[1])
-  cls <- if (L$C == 1L) 1L else seq_len(L$C)
-  ia <- lapply(cls, function(c) .klue_idx(L, names(num), c)); id <- .klue_idx(L, den, cls)
-  a <- as.numeric(num)
-  ratio <- function(p) vapply(seq_along(cls), function(k) -scale * sum(a * p[ia[[k]]]) / p[id[k]], 0)
-  if (L$C == 1L) return(function(p) ratio(p))
-  if (!is.null(class)) return(function(p) ratio(p)[class])
-  function(p) sum(.klue_shares(p, L$delta) * ratio(p))
+  all_classes <- seq_len(L$C)
+  if (!is.null(class) && !is.null(keep)) stop("give either class or keep, not both")
+  if (!is.null(class) && !(length(class) == 1 && class %in% all_classes))
+    stop("class must be one class between 1 and ", L$C)
+  if (!is.null(class) && !missing(left_out)) stop("left_out applies to a mean over classes, not to one class")
+  left_out <- match.arg(left_out)
+  if (is.null(keep)) keep <- all_classes
+  if (!length(keep) || !all(keep %in% all_classes) || anyDuplicated(keep))
+    stop("keep must list distinct classes between 1 and ", L$C)
+
+  # Where each class's coefficients sit in the parameter vector
+  num_index <- lapply(all_classes, function(c) .klue_idx(L, names(num), c))
+  den_index <- .klue_idx(L, den, all_classes)
+  weights <- as.numeric(num)
+
+  # Willingness to pay of one class
+  class_wtp <- function(p, c) -scale * sum(weights * p[num_index[[c]]]) / p[[den_index[c]]]
+
+  if (!is.null(class)) return(function(p) class_wtp(p, class))
+
+  # Share-weighted mean over the kept classes
+  function(p) {
+    shares <- .klue_shares(p, L$delta)[keep]
+    wtp <- vapply(keep, function(c) class_wtp(p, c), numeric(1))
+    if (left_out == "rescale") sum(shares * wtp) / sum(shares)   # shares of the kept classes sum to one
+    else sum(shares * wtp)                                       # left-out classes add zero
+  }
 }

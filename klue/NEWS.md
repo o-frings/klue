@@ -8,6 +8,14 @@
   `;block = minsum`). `n_iter` sets the swap proposals per start. The default,
   `"modfed"`, is unchanged.
 
+- `klue_wtp_fn()` takes `keep`, the classes to average over. The kept classes'
+  shares are rescaled to sum to one. Use it to leave out a class whose cost
+  coefficient is near zero or positive, whose willingness to pay would
+  otherwise dominate the population mean. `left_out = "zero"` instead counts
+  the left-out classes with a willingness to pay of zero, so the mean still
+  describes the whole sample. `class` is now checked, and the function's body
+  is written out step by step.
+
 # klue 0.10.0 (2026-09-29)
 
 `klue_mmnl()` now estimates the mixed logit the way Apollo's own example

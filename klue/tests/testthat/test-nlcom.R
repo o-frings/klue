@@ -66,3 +66,40 @@ test_that("a common price enters every class with its one value; a ratio of mean
   expect_equal(unname(r["ratio"]), klue_mean_fn(f, "a")(p) / klue_mean_fn(f, "cost")(p))
   expect_true(all(is.finite(r)) && r["lo"] < r["ratio"] && r["ratio"] < r["hi"])
 })
+
+test_that("keep averages over the kept classes, their shares rescaled to sum to one", {
+  # A hand-made three-class fit: no estimation needed to check the arithmetic
+  p <- c(a_class1 = 1, a_class2 = 2, a_class3 = 3,
+         cost_class1 = -1, cost_class2 = -0.01, cost_class3 = -2,
+         delta1 = 0.5, delta2 = -0.5)
+  fit <- list(par = p, model_type = "LCMNL", C = 3L, price = "cost_class1")
+  shares <- klue:::.klue_shares(p, 7:8)
+  wtp <- c(1, 200, 1.5)                                  # -a / cost, class by class
+
+  expect_equal(klue_wtp_fn(fit, c(a = 1))(p), sum(shares * wtp))
+  expect_equal(klue_wtp_fn(fit, c(a = 1), keep = 1:3)(p), sum(shares * wtp))
+  expect_equal(klue_wtp_fn(fit, c(a = 1), keep = c(1, 3))(p),
+               sum(shares[c(1, 3)] * wtp[c(1, 3)]) / sum(shares[c(1, 3)]))
+  expect_equal(klue_wtp_fn(fit, c(a = 1), keep = 2)(p), wtp[2])
+  expect_equal(klue_wtp_fn(fit, c(a = 1), class = 3)(p), wtp[3])
+
+  expect_error(klue_wtp_fn(fit, c(a = 1), keep = 4), "keep must list")
+  expect_error(klue_wtp_fn(fit, c(a = 1), keep = c(1, 1)), "keep must list")
+  expect_error(klue_wtp_fn(fit, c(a = 1), keep = integer(0)), "keep must list")
+  expect_error(klue_wtp_fn(fit, c(a = 1), class = 1, keep = 2), "either class or keep")
+  expect_error(klue_wtp_fn(fit, c(a = 1), class = 4), "class must be")
+
+  # left_out = "zero": the left-out classes count with zero willingness to pay
+  expect_equal(klue_wtp_fn(fit, c(a = 1), keep = c(1, 3), left_out = "zero")(p),
+               sum(shares[c(1, 3)] * wtp[c(1, 3)]))
+  expect_equal(klue_wtp_fn(fit, c(a = 1), left_out = "zero")(p), sum(shares * wtp))
+  expect_error(klue_wtp_fn(fit, c(a = 1), class = 1, left_out = "zero"), "left_out applies")
+  expect_error(klue_wtp_fn(fit, c(a = 1), left_out = "drop"), "should be one of")
+})
+
+test_that("keep works on an estimated fit and through klue_nlcom", {
+  F <- .lab_fits(); f <- F$lc; m <- F$mnl
+  expect_equal(klue_nlcom(f, klue_wtp_fn(f, c(a = 1), keep = 2))[c("estimate", "se")],
+               klue_nlcom(f, klue_wtp_fn(f, c(a = 1), class = 2))[c("estimate", "se")], tolerance = 1e-8)
+  expect_equal(klue_wtp_fn(m, c(a = 1), keep = 1)(m$par), klue_wtp_fn(m, c(a = 1))(m$par))
+})

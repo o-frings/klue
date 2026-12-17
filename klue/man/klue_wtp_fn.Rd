@@ -4,7 +4,15 @@
 \alias{klue_wtp_fn}
 \title{Willingness to pay as a function of the parameters}
 \usage{
-klue_wtp_fn(fit, num, den = NULL, scale = 1, class = NULL)
+klue_wtp_fn(
+  fit,
+  num,
+  den = NULL,
+  scale = 1,
+  class = NULL,
+  keep = NULL,
+  left_out = c("rescale", "zero")
+)
 }
 \arguments{
 \item{fit}{An MNL or constant-share LCMNL klue fit.}
@@ -16,10 +24,35 @@ klue_wtp_fn(fit, num, den = NULL, scale = 1, class = NULL)
 \item{scale}{Multiplier (e.g. currency units). Default \code{1}.}
 
 \item{class}{Optional class number for that class's ratio.}
+
+\item{keep}{Optional class numbers to average over; default all classes.
+Not together with \code{class}.}
+
+\item{left_out}{\code{"rescale"} (default) or \code{"zero"}: how the mean
+treats the classes not in \code{keep}.}
 }
 \description{
 Returns \code{function(par)} giving \eqn{-\mathrm{scale}\, a'\beta / \beta_{den}}:
 in an MNL the ratio, in an LCMNL its share-weighted mean over the classes
 (the population mean), or one class's ratio with \code{class}. Common
 coefficients enter every class with the same value.
+}
+\details{
+\code{keep} averages over some classes only, for example those whose cost
+coefficient is significantly negative. A class whose cost coefficient is
+near zero has a very large willingness to pay, and one positive gives it the
+wrong sign; either can dominate the population mean. \code{left_out} says
+what the mean does with the classes left out. With \code{"rescale"} (the
+default) the kept classes' shares are rescaled to sum to one, so the mean
+describes the respondents of those classes. With \code{"zero"} the left-out
+classes count with a willingness to pay of zero, so the mean still describes
+the whole sample.
+}
+\examples{
+\dontrun{
+# Population mean over classes 1 and 3, leaving out class 2
+klue_nlcom(fit, klue_wtp_fn(fit, c(forest = 1), keep = c(1, 3)))
+# The same, with class 2 counted at zero willingness to pay
+klue_nlcom(fit, klue_wtp_fn(fit, c(forest = 1), keep = c(1, 3), left_out = "zero"))
+}
 }
