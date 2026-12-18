@@ -103,3 +103,50 @@ test_that("keep works on an estimated fit and through klue_nlcom", {
                klue_nlcom(f, klue_wtp_fn(f, c(a = 1), class = 2))[c("estimate", "se")], tolerance = 1e-8)
   expect_equal(klue_wtp_fn(m, c(a = 1), keep = 1)(m$par), klue_wtp_fn(m, c(a = 1))(m$par))
 })
+
+test_that("klue_cost_check tests each class's cost coefficient one-sided", {
+  # A hand-made three-class fit: clearly negative, near zero, positive
+  p <- c(a_class1 = 1, a_class2 = 2, a_class3 = 3,
+         cost_class1 = -1, cost_class2 = -0.01, cost_class3 = 0.5,
+         delta1 = 0.5, delta2 = -0.5)
+  V <- diag(0.01, length(p)); dimnames(V) <- list(names(p), names(p))   # every se 0.1
+  fit <- list(par = p, robust_vcov = V, vcov = V, C = 3L, model_type = "LCMNL",
+              class_probs = c(0.5, 0.3, 0.2), price = paste0("cost_class", 1:3))
+
+  check <- klue_cost_check(fit)
+  expect_equal(check$class, 1:3)
+  expect_equal(check$share, c(0.5, 0.3, 0.2))
+  expect_equal(check$cost, c(-1, -0.01, 0.5))
+  expect_equal(check$se, rep(0.1, 3))
+  expect_equal(check$z, c(-10, -0.1, 5))
+  expect_equal(check$p, pnorm(c(-10, -0.1, 5)))
+  expect_equal(check$negative, c(TRUE, FALSE, FALSE))
+  expect_equal(klue_cost_check(fit, alpha = 0.5)$negative, c(TRUE, TRUE, FALSE))   # p of class 2 is 0.46
+
+  # The kept classes go straight into klue_wtp_fn
+  keep <- check$class[check$negative]
+  expect_equal(klue_wtp_fn(fit, c(a = 1), keep = keep)(p), 1)
+
+  fit_none <- fit; fit_none$par[c("cost_class1", "cost_class2")] <- 0.2
+  expect_warning(klue_cost_check(fit_none), "no class has a significantly negative")
+  fit_model <- fit; fit_model$robust_vcov <- NULL
+  expect_warning(klue_cost_check(fit_model), "no robust covariance")
+  expect_silent(klue_cost_check(fit_model, robust = FALSE))
+  expect_error(klue_cost_check(fit, alpha = 1.5), "alpha must be")
+  expect_error(klue_cost_check(fit, price = "price"), "unknown parameter")
+})
+
+test_that("klue_cost_check on estimated fits: z from the robust covariance, MNL, common price", {
+  F <- .lab_fits()
+  f <- F$lc; b <- c("cost_class1", "cost_class2")
+  check <- klue_cost_check(f)
+  expect_equal(check$z, unname(f$par[b] / sqrt(diag(f$robust_vcov)[b])))
+  expect_equal(check$negative, unname(f$par[b] / sqrt(diag(f$robust_vcov)[b]) < qnorm(0.05)))
+  expect_equal(check$share, f$class_probs)
+
+  m <- klue_cost_check(F$mnl)
+  expect_equal(nrow(m), 1L); expect_equal(m$share, 1); expect_equal(m$cost, unname(F$mnl$par["cost"]))
+
+  cc <- klue_cost_check(F$lcc)                                    # one price for both classes
+  expect_equal(cc$cost[1], cc$cost[2]); expect_equal(cc$z[1], cc$z[2])
+})

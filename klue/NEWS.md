@@ -16,6 +16,11 @@
   describes the whole sample. `class` is now checked, and the function's body
   is written out step by step.
 
+- New `klue_cost_check()`: one row per class with its share and cost
+  coefficient, and a one-sided test that the coefficient is negative (robust
+  standard error, 5% by default). The classes that pass go to
+  `klue_wtp_fn(keep = )`.
+
 # klue 0.10.0 (2026-09-29)
 
 `klue_mmnl()` now estimates the mixed logit the way Apollo's own example

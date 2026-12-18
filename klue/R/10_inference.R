@@ -299,3 +299,48 @@ klue_wtp_fn <- function(fit, num, den = NULL, scale = 1, class = NULL, keep = NU
     else sum(shares * wtp)                                       # left-out classes add zero
   }
 }
+
+#' Which classes have a significantly negative cost coefficient
+#'
+#' Tests each class's cost coefficient against zero, one-sided: the null is that
+#' the coefficient is zero or positive. Willingness to pay divides by the cost
+#' coefficient, so a class that fails the test has a willingness to pay that is
+#' very large or of the wrong sign. Pass the classes that pass to
+#' \code{\link{klue_wtp_fn}} as \code{keep} to leave the others out of a
+#' population mean.
+#' @param fit A klue fit: MNL, latent class, or latent class with membership
+#'   covariates.
+#' @param price Label of the cost coefficient; default the fit's price.
+#' @param alpha Level of the one-sided test. Default \code{0.05}.
+#' @param robust Use the cluster-robust covariance (default \code{TRUE}).
+#' @return A data frame with one row per class: \code{class}; \code{share}
+#'   (with membership covariates, the mean over respondents); the cost
+#'   coefficient \code{cost} with its \code{se} and \code{z}; the one-sided
+#'   \code{p}; and \code{negative}, \code{TRUE} when \code{p < alpha}.
+#' @examples
+#' \dontrun{
+#' check <- klue_cost_check(fit)
+#' check
+#' keep <- check$class[check$negative]
+#' klue_nlcom(fit, klue_wtp_fn(fit, c(forest = 1), keep = keep))
+#' }
+#' @export
+klue_cost_check <- function(fit, price = NULL, alpha = 0.05, robust = TRUE) {
+  if (!(is.numeric(alpha) && length(alpha) == 1 && alpha > 0 && alpha < 1))
+    stop("alpha must be one number between 0 and 1")
+  if (robust && is.null(fit$robust_vcov))
+    warning("the fit has no robust covariance; the test uses the model-based one")
+  if (is.null(price)) price <- sub("_class1$", "", fit$price[1])
+  classes <- seq_len(fit$C)
+  cost_names <- if (fit$C == 1) klue_par(fit, price) else klue_par(fit, price, class = classes)
+
+  # One test per class of H0: cost >= 0 against H1: cost < 0
+  tests <- t(vapply(cost_names, function(name) klue_lincom(fit, stats::setNames(1, name), robust), numeric(4)))
+  check <- data.frame(class = classes, share = fit$class_probs,
+                      cost = tests[, "estimate"], se = tests[, "se"], z = tests[, "z"],
+                      p = stats::pnorm(tests[, "z"]), row.names = NULL)
+  check$negative <- check$p < alpha
+
+  if (!any(check$negative)) warning("no class has a significantly negative cost coefficient")
+  check
+}
