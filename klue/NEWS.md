@@ -59,6 +59,16 @@
   `klue_simulate_choices()`. Coefficients are not truncated, so a class can
   ignore the cost (coefficient 0) or prefer a higher one.
 
+- New `klue_select()`, with its settings in `klue_rule()` and its decision in
+  `klue_select_rule()`: the selection rule as one function. Latent class
+  models with an extension while the BIC falls at the top, mixed logit
+  benchmarks, second starts for a side that does not lead by 10 BIC points,
+  the reading by a BIC margin (6 points by default; Kass and Raftery 1995),
+  and optional entropy and admissibility steps. `klue_admit_cost()`,
+  `klue_admit_signs()` and `klue_admit_share()` are admissibility checks.
+  `klue_select_rule()` reruns the decision on the fitted candidates without
+  refitting. `klue()` is unchanged.
+
 # klue 0.10.0 (2026-09-29)
 
 `klue_mmnl()` now estimates the mixed logit the way Apollo's own example
