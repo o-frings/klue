@@ -129,6 +129,24 @@ klue_design <- function(n_cards = 48L, n_blocks = 4L,
        Derror = D$BestDesign$DB.error)
 }
 
+# Card rules shared by klue_design(algorithm = "swap") and klue_audit_design().
+# A card X is a J x K matrix (alternatives x attributes); `signs` holds the sign
+# of each attribute's prior coefficient (0: the attribute is not compared).
+
+# Alternative a weakly dominates b: at least as good on every signed attribute
+.dominates <- function(a, b, signs) all((signs * (a - b))[signs != 0] >= 0)
+
+# Pairs of alternatives where one weakly dominates the other (identical pairs too)
+.card_rule_breaks <- function(X, signs) {
+  J <- nrow(X); breaks <- 0L
+  for (a in 1:(J - 1L)) for (b in (a + 1L):J)
+    if (.dominates(X[a, ], X[b, ], signs) || .dominates(X[b, ], X[a, ], signs)) breaks <- breaks + 1L
+  breaks
+}
+
+# The card as text, the same whatever the order of its alternatives
+.card_key <- function(X) paste(sort(apply(X, 1L, paste, collapse = ",")), collapse = "|")
+
 # klue_design(algorithm = "swap"). Levels as in the modfed path; the D-error is
 # idefix's (det of the summed MNL information)^(-1/n_beta), averaged over the
 # prior draws. A swap that breaks a card rule is never accepted once the rules
@@ -143,14 +161,8 @@ klue_design <- function(n_cards = 48L, n_blocks = 4L,
     v <- drop(X %*% pd[q, ]); p <- exp(v - max(v)); p <- p / sum(p)
     Xc <- sweep(X, 2L, colSums(p * X)); crossprod(Xc, p * Xc)
   })
-  dom <- function(a, b) all((sg * (a - b))[sg != 0] >= 0)   # a weakly dominates b
-  rules_of <- function(X) {
-    v <- 0L
-    for (a in 1:(J - 1L)) for (b in (a + 1L):J)
-      if (dom(X[a, ], X[b, ]) || dom(X[b, ], X[a, ])) v <- v + 1L
-    v                                    # identical alternatives count here too
-  }
-  key_of <- function(X) paste(sort(apply(X, 1L, paste, collapse = ",")), collapse = "|")
+  rules_of <- function(X) .card_rule_breaks(X, sg)   # identical alternatives count here too
+  key_of <- .card_key
   db_of <- function(It) {
     d <- vapply(It, det, numeric(1))
     if (any(!is.finite(d) | d <= 0)) Inf else mean(d^(-1 / K))
@@ -207,6 +219,106 @@ klue_design <- function(n_cards = 48L, n_blocks = 4L,
   list(cards = cards, blocks = blocks, T = S %/% n_blocks,
        n_cards = S, n_blocks = n_blocks, dgp = dgp, Derror = best$db,
        algorithm = "swap", block_cor = max(abs(cor(blk, cols))))
+}
+
+#' Check a choice design the way Ngene checks an unlabelled design
+#'
+#' Reports, for a design from \code{\link{klue_design}} (or any list with the
+#' same \code{cards}, \code{blocks} and \code{dgp}), the checks the Ngene manual
+#' describes for unlabelled designs: cards with two identical alternatives,
+#' cards with an alternative that another weakly dominates under the signs of
+#' the prior, cards that repeat an earlier card (alternatives in any order),
+#' how often each level appears in each attribute column, overall and per
+#' block, and the correlation of each attribute column with the block number
+#' (what Ngene's \code{;block = minsum} keeps small). It reports and does not
+#' judge: a dominated alternative can be intended, for example to test whether
+#' respondents read the cards.
+#' @param design A design: \code{cards} (cards x alternatives x attributes),
+#'   \code{blocks} (card indices per block) and \code{dgp}.
+#' @param prior Prior coefficients for the dominance check: a vector over the
+#'   attributes (price last) or a matrix of draws (their mean is used). Default
+#'   the design's \code{dgp$beta_bar}.
+#' @return A list of data frames. \code{summary}: one row with the number of
+#'   cards and blocks, the cards with identical alternatives, with a dominated
+#'   alternative and that repeat another card, the number of levels per
+#'   attribute, whether every attribute column is level balanced (counts
+#'   differ by at most one), and the largest absolute correlation with the
+#'   block number. \code{cards}: one row per card with its block and the three
+#'   flags (\code{repeat_of} is the first earlier card it repeats). \code{levels}:
+#'   one row per attribute column and level, with the count over all cards and
+#'   per block. \code{blocks}: one row per attribute column with its
+#'   correlation with the block number (\code{NA} for a constant column).
+#' @examples
+#' \dontrun{
+#' klue_audit_design(klue_design(algorithm = "swap"))$summary
+#' }
+#' @export
+klue_audit_design <- function(design, prior = NULL) {
+  cards <- design$cards; dgp <- design$dgp
+  if (is.null(cards) || length(dim(cards)) != 3L) stop("design$cards must be an array: cards x alternatives x attributes")
+  S <- dim(cards)[1]; J <- dim(cards)[2]; K <- dim(cards)[3]
+  if (is.null(prior)) prior <- dgp$beta_bar
+  if (is.null(prior)) stop("give prior: the design has no dgp$beta_bar")
+  signs <- sign(if (is.matrix(prior)) colMeans(prior) else prior)
+  if (length(signs) != K) stop("prior must have one value per attribute (", K, ")")
+  attribute <- if (!is.null(dgp$attr_names)) dgp$attr_names else paste0("x", seq_len(K))
+
+  # The block of each card
+  block <- integer(S)
+  for (g in seq_along(design$blocks)) block[design$blocks[[g]]] <- g
+  if (any(block == 0L)) stop("every card must be in a block")
+
+  # Card checks
+  same <- function(a, b) all(a == b)
+  card_flags <- t(vapply(seq_len(S), function(s) {
+    X <- cards[s, , ]
+    pairs <- utils::combn(J, 2)
+    identical_alt <- any(apply(pairs, 2, function(p) same(X[p[1], ], X[p[2], ])))
+    dominated_alt <- any(apply(pairs, 2, function(p) {
+      a <- X[p[1], ]; b <- X[p[2], ]
+      !same(a, b) && (.dominates(a, b, signs) || .dominates(b, a, signs))
+    }))
+    c(identical_alt, dominated_alt)
+  }, logical(2)))
+  keys <- vapply(seq_len(S), function(s) .card_key(cards[s, , ]), character(1))
+  first <- match(keys, keys)
+  card_table <- data.frame(card = seq_len(S), block = block,
+                           identical = card_flags[, 1], dominated = card_flags[, 2],
+                           repeat_of = ifelse(first < seq_len(S), first, NA_integer_))
+
+  # Level counts per attribute column (alternative j, attribute k), overall and per block
+  level_rows <- list()
+  for (k in seq_len(K)) {
+    levels_k <- sort(unique(as.vector(cards[, , k])))
+    for (j in seq_len(J)) {
+      v <- cards[, j, k]
+      row <- data.frame(alternative = j, attribute = attribute[k], level = levels_k,
+                        all = vapply(levels_k, function(l) sum(v == l), integer(1)))
+      for (g in seq_along(design$blocks))
+        row[[paste0("block_", g)]] <- vapply(levels_k, function(l) sum(v[block == g] == l), integer(1))
+      level_rows[[length(level_rows) + 1L]] <- row
+    }
+  }
+  level_table <- do.call(rbind, level_rows)
+  balanced <- all(tapply(level_table$all, paste(level_table$alternative, level_table$attribute),
+                         function(n) max(n) - min(n) <= 1))
+
+  # Correlation of each attribute column with the block number
+  block_table <- do.call(rbind, lapply(seq_len(K), function(k) do.call(rbind, lapply(seq_len(J), function(j) {
+    v <- cards[, j, k]
+    r <- if (stats::sd(v) == 0 || length(design$blocks) < 2) NA_real_ else stats::cor(block, v)
+    data.frame(alternative = j, attribute = attribute[k], cor = r)
+  }))))
+
+  n_levels <- vapply(seq_len(K), function(k) length(unique(as.vector(cards[, , k]))), integer(1))
+  summary <- data.frame(cards = S, blocks = length(design$blocks),
+                        identical = sum(card_table$identical), dominated = sum(card_table$dominated),
+                        repeats = sum(!is.na(card_table$repeat_of)),
+                        levels = paste(sprintf("%s %d", attribute, n_levels), collapse = ", "),
+                        level_balanced = balanced,
+                        max_block_cor = suppressWarnings(max(abs(block_table$cor), na.rm = TRUE)))
+  if (!is.finite(summary$max_block_cor)) summary$max_block_cor <- NA_real_
+  list(summary = summary, cards = card_table, levels = level_table, blocks = block_table)
 }
 
 # Individual betas around the class means; price truncated at -0.1.

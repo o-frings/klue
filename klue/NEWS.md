@@ -26,6 +26,13 @@
   of attribute levels with the highest minus the lowest non-zero cost level,
   over all classes or over those in `keep`.
 
+- New `klue_audit_design()`: Ngene's checks of an unlabelled design. Cards
+  with identical alternatives, with an alternative dominated under the signs
+  of the prior, or repeating another card; level counts per attribute column,
+  overall and per block; and the correlation of each column with the block
+  number. The swap search of `klue_design()` uses the same card rules, now
+  shared helpers; its designs are unchanged.
+
 # klue 0.10.0 (2026-09-29)
 
 `klue_mmnl()` now estimates the mixed logit the way Apollo's own example
