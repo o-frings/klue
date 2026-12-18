@@ -437,3 +437,81 @@ klue_overshoot <- function(fit, database, keep = NULL, left_out = c("rescale", "
                       overshoots = total[["estimate"]] > threshold)
   list(bundle = bundle, check = check)
 }
+
+#' Choices by cost level
+#'
+#' For each cost level in the data, how often the alternatives at that level
+#' were chosen: the bid acceptance that Glenk et al. (2024, Ecological
+#' Economics 221, 108160, p. 9) ask designers to check in each pilot round.
+#' They advise raising the highest cost level when its bid acceptance is
+#' relatively high (their example: above 10 to 15\%) and the curve has not
+#' flattened at the top, and lowering it when the curve falls only slightly
+#' between the two highest levels at low values (their example: below 5\%).
+#' Two measures, after Glenk, Meyerhoff, Akaichi and Martin-Ortega (2019,
+#' Resource and Energy Economics 57, 135-155): \code{chosen}, the share of the
+#' alternatives shown at a cost level that were chosen (their Table 5; the
+#' "percentage of alternatives chosen by cost attribute level" of Glenk et al.
+#' 2024, p. 3), and \code{at_least}, the share of tasks whose chosen
+#' alternative costs that level or more, which is 1 at the lowest level and
+#' falls as the cost rises (their Fig. 2). The function reports the shares and
+#' applies no cutoff.
+#'
+#' With a fit, each respondent's tasks are also weighted by their posterior
+#' class probabilities, which gives the same measures class by class. The
+#' shares mix the cost with the other attributes on the cards, so they
+#' describe the choices and do not test the cost coefficient;
+#' \code{\link{klue_cost_check}} does.
+#' @param database Canonical database with \code{CHOICE}; unavailable
+#'   alternatives (\code{av_j == 0}) are left out.
+#' @param fit Optional klue fit estimated on \code{database}, for the measures
+#'   by class.
+#' @param scale Multiplier for the cost levels, e.g. 100 when the cost column
+#'   is in hundreds of euros. Default \code{1}.
+#' @return A data frame with one row per group and cost level: \code{class}
+#'   (\code{"all"}, then the class numbers), \code{cost}, \code{shown} (the
+#'   alternatives shown at that cost, weighted by the class probabilities for
+#'   a class), \code{chosen} and \code{at_least}.
+#' @examples
+#' \dontrun{
+#' klue_cost_response(pilot_database, pilot_fit, scale = 100)
+#' }
+#' @export
+klue_cost_response <- function(database, fit = NULL, scale = 1) {
+  J <- length(grep("^price_[0-9]+$", names(database)))
+  if (J == 0) stop("database must be klue's canonical format (columns price_<j>)")
+  if (!"CHOICE" %in% names(database)) stop("database has no CHOICE column")
+  n <- nrow(database)
+
+  # One row per task and available alternative: its cost and whether it was chosen
+  shown <- do.call(rbind, lapply(seq_len(J), function(j) {
+    available <- if (is.null(database[[paste0("av_", j)]])) rep(TRUE, n) else database[[paste0("av_", j)]] == 1
+    data.frame(task = seq_len(n), cost = database[[paste0("price_", j)]], chosen = database$CHOICE == j)[available, ]
+  }))
+  shown <- shown[!is.na(shown$cost), ]
+  chosen_cost <- shown$cost[shown$chosen][order(shown$task[shown$chosen])]   # one per task
+  if (length(chosen_cost) != n) stop("every task needs one chosen, available alternative")
+
+  # Weights of each task: 1 for the whole sample, the posterior class probabilities for each class
+  weights <- matrix(1, n, 1, dimnames = list(NULL, "all"))
+  if (!is.null(fit) && fit$C > 1) {
+    respondents <- unique(database$ID)                    # the order of the posteriors' rows
+    if (nrow(fit$posteriors) != length(respondents)) stop("fit has ", nrow(fit$posteriors),
+      " respondents and database ", length(respondents), "; was the fit estimated on this database?")
+    posterior <- fit$posteriors[match(database$ID, respondents), , drop = FALSE]
+    weights <- cbind(weights, posterior)
+    colnames(weights) <- c("all", seq_len(fit$C))
+  }
+
+  levels <- sort(unique(shown$cost))
+  out <- do.call(rbind, lapply(colnames(weights), function(g) {
+    w_shown <- weights[shown$task, g]; w_task <- weights[, g]
+    do.call(rbind, lapply(levels, function(l) {
+      at_level <- shown$cost == l
+      data.frame(class = g, cost = scale * l, shown = sum(w_shown[at_level]),
+                 chosen = sum(w_shown[at_level & shown$chosen]) / sum(w_shown[at_level]),
+                 at_least = sum(w_task[chosen_cost >= l]) / sum(w_task))
+    }))
+  }))
+  rownames(out) <- NULL
+  out
+}

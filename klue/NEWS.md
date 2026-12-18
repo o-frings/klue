@@ -49,6 +49,11 @@
   classes; with `parameter_uncertainty = TRUE` (default) the parameters are
   first drawn around the estimates.
 
+- New `klue_cost_response()`: for each cost level, the share of the
+  alternatives shown at that level that were chosen and the share of tasks
+  whose chosen alternative costs that much or more (bid acceptance, after
+  Glenk et al. 2019 and 2024), over the sample and, with a fit, by class.
+
 # klue 0.10.0 (2026-09-29)
 
 `klue_mmnl()` now estimates the mixed logit the way Apollo's own example
