@@ -16,7 +16,7 @@
 #   remotes::install_version("gmnl",   "1.1-3.2")
 #   remotes::install_version("mlogit", "1.0-3.1", lib = "~/R/oldmlogit_lib",
 #                            dependencies = FALSE)   # side library, gmnl only
-# klue itself is loaded from this repository's klue/ tree (0.10.0).
+# klue itself is loaded from this repository's klue/ tree.
 # dev/record_versions.R writes the full list to output/package_versions.csv
 # and renv.lock. Deterministic; no RNG.
 # ============================================================================

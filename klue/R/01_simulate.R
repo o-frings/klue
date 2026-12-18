@@ -205,7 +205,7 @@ klue_design <- function(n_cards = 48L, n_blocks = 4L,
   # Blocks: the blocking column with the smallest summed |correlation| with the
   # J * K attribute columns, best of 10 swap searches.
   cols  <- do.call(cbind, lapply(seq_len(J), function(j) cards[, j, ]))
-  score <- function(b) sum(abs(cor(b, cols)))
+  score <- function(b) sum(abs(stats::cor(b, cols)))
   blk <- NULL; best_sc <- Inf
   for (st in 1:10) {
     b <- sample(rep(seq_len(n_blocks), S %/% n_blocks)); sc <- score(b)
@@ -221,7 +221,7 @@ klue_design <- function(n_cards = 48L, n_blocks = 4L,
   })
   list(cards = cards, blocks = blocks, T = S %/% n_blocks,
        n_cards = S, n_blocks = n_blocks, dgp = dgp, Derror = best$db,
-       algorithm = "swap", block_cor = max(abs(cor(blk, cols))), priors = pd)
+       algorithm = "swap", block_cor = max(abs(stats::cor(blk, cols))), priors = pd)
 }
 
 #' Check a choice design the way Ngene checks an unlabelled design

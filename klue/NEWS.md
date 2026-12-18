@@ -1,4 +1,6 @@
-# klue (development version)
+# klue 0.11.0 (2026-12-18)
+
+Tools for the welfare measures and for the design stage, and the selection rule as one function, with a vignette. The estimation code is the one of 0.10.0: estimates, simulated data, designs and starting values from the same calls are identical.
 
 - `klue_design()` takes `algorithm = "swap"`, which builds the design the way the Ngene manual describes an unlabelled design: level-balanced attribute columns; no card with identical alternatives, an alternative dominated under the signs of the prior, or a repeat of another card; and blocks from the blocking column least correlated with the attributes (Ngene's `;block = minsum`). `n_iter` sets the swap proposals per start. The default, `"modfed"`, is unchanged. Both algorithms return the priors the design was built with (`priors`).
 
