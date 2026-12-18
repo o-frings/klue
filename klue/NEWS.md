@@ -54,6 +54,11 @@
   whose chosen alternative costs that much or more (bid acceptance, after
   Glenk et al. 2019 and 2024), over the sample and, with a fit, by class.
 
+- New `klue_population()`: simulated respondents as classes with mean
+  coefficients, shares and a normal spread within classes, for
+  `klue_simulate_choices()`. Coefficients are not truncated, so a class can
+  ignore the cost (coefficient 0) or prefer a higher one.
+
 # klue 0.10.0 (2026-09-29)
 
 `klue_mmnl()` now estimates the mixed logit the way Apollo's own example

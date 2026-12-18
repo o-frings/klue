@@ -611,6 +611,56 @@ klue_priors <- function(fit, n_draws = 200L, parameter_uncertainty = TRUE, robus
   e$vectors %*% diag(sqrt(pmax(e$values, 0)), length(e$values))
 }
 
+#' Simulated respondents
+#'
+#' Describes respondents whose choices are to be simulated, for example with
+#' \code{\link{klue_simulate_choices}} on a design: classes with their mean
+#' coefficients and shares, and a normal spread within each class.
+#' One class with a spread gives continuous heterogeneity. A class whose cost
+#' coefficient is 0 ignores the cost; one whose cost coefficient is positive
+#' prefers the dearer alternative, as when price is read as a sign of quality.
+#' Coefficients are not truncated.
+#' @param means Class means: a matrix with one row per class and one column
+#'   per taste coefficient (the attributes, then the cost, in the design's
+#'   order; the constants may follow), or a vector for one class.
+#' @param shares Class shares; default equal.
+#' @param sd Standard deviation within classes: one number, one per column, or
+#'   a matrix like \code{means}. Default \code{0}.
+#' @return A function of \code{N} that draws the coefficients of \code{N}
+#'   respondents (one row each), with their classes in
+#'   \code{attr(, "class_draw")}. Its attributes \code{truth} (\code{"discrete"}
+#'   for two or more classes, \code{"continuous"} for one class with a spread,
+#'   \code{"none"} otherwise) and \code{n_classes} say what the rule should
+#'   find when it selects a model.
+#' @examples
+#' # Two classes, one of which ignores the cost (coefficients: x1, x2, price)
+#' pop <- klue_population(rbind(c(1, 1, -1), c(1, 1, 0)), shares = c(0.7, 0.3), sd = 0.2)
+#' head(pop(10))
+#' @export
+klue_population <- function(means, shares = NULL, sd = 0) {
+  means <- if (is.matrix(means)) means else matrix(means, nrow = 1)
+  C <- nrow(means); K <- ncol(means)
+  if (is.null(shares)) shares <- rep(1 / C, C)
+  if (length(shares) != C || any(shares < 0) || abs(sum(shares) - 1) > 1e-8)
+    stop("shares must give one non-negative share per class, summing to 1")
+  if (is.matrix(sd)) {
+    if (!identical(dim(sd), dim(means))) stop("a matrix sd must have the dimensions of means")
+    sds <- sd
+  } else if (length(sd) %in% c(1L, K)) {
+    sds <- matrix(sd, C, K, byrow = TRUE)
+  } else stop("sd must be one number, one per column of means, or a matrix like means")
+
+  draw <- function(N) {
+    classes <- if (C == 1L) rep(1L, N) else sample.int(C, N, replace = TRUE, prob = shares)
+    B <- means[classes, , drop = FALSE] + sds[classes, , drop = FALSE] * matrix(stats::rnorm(N * K), N, K)
+    attr(B, "class_draw") <- classes
+    B
+  }
+  attr(draw, "truth") <- if (C >= 2L) "discrete" else if (any(sds != 0)) "continuous" else "none"
+  attr(draw, "n_classes") <- C
+  draw
+}
+
 #' Expected choice probabilities from a fitted model
 #'
 #' Returns the \code{n_obs} x \code{J} matrix of choice probabilities of every
