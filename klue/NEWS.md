@@ -69,6 +69,12 @@
   `klue_select_rule()` reruns the decision on the fitted candidates without
   refitting. `klue()` is unchanged.
 
+- New `klue_check_design()`: simulates a design under the preferences a
+  study allows for (`klue_population()`) and applies `klue_select()` to each
+  simulated dataset, so the check runs the same rule as the analysis. It
+  returns the decisions, the candidate fits and every class's coefficients,
+  saves them to a folder after every replication, and resumes from it.
+
 # klue 0.10.0 (2026-09-29)
 
 `klue_mmnl()` now estimates the mixed logit the way Apollo's own example
