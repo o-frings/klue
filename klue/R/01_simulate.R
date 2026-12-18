@@ -544,6 +544,73 @@ klue_draw_betas <- function(fit, N) {
   out
 }
 
+#' Design priors from a fitted model
+#'
+#' Returns prior draws for \code{klue_design(priors = )}, for example from a
+#' pilot: one row per draw, the taste coefficients (attributes, then the cost)
+#' as columns. Each draw picks a class with the class shares and takes that
+#' class's coefficients, so a design built on the draws is efficient across the
+#' classes, not only at the population mean. With
+#' \code{parameter_uncertainty = TRUE} each draw first draws the whole
+#' parameter vector, shares included, from the normal approximation of the
+#' estimates, so the design also allows for the pilot's sampling error.
+#' Constants are left out, since the design model of \code{klue_design} has
+#' none. Uses the caller's RNG; the drawn classes are in
+#' \code{attr(, "class_draw")}. The time of \code{klue_design}'s search grows
+#' with the number of draws.
+#' @param fit An MNL or constant-share LCMNL klue fit.
+#' @param n_draws Number of draws. Default \code{200}.
+#' @param parameter_uncertainty Draw the parameters around the estimates.
+#'   Default \code{TRUE}.
+#' @param robust Use the cluster-robust covariance (default \code{TRUE}).
+#' @return An \code{n_draws} x \code{n_beta} matrix named by the taste labels.
+#' @examples
+#' \dontrun{
+#' set.seed(1)
+#' priors <- klue_priors(pilot_fit, n_draws = 200)
+#' design <- klue_design(n_cards = 48, n_blocks = 4, dgp = dgp, priors = priors, algorithm = "swap")
+#' }
+#' @export
+klue_priors <- function(fit, n_draws = 200L, parameter_uncertainty = TRUE, robust = TRUE) {
+  L <- .fit_layout(fit)
+  # The taste labels: the attributes, then the cost; the constants that follow are left out
+  labels <- if (L$C == 1L) L$nm else sub("_class1$", "", grep("_class1$", L$nm, value = TRUE))
+  taste <- labels[seq_len(match(sub("_class1$", "", fit$price[1]), labels))]
+
+  # One parameter vector per draw: the estimates, or a draw around them
+  if (parameter_uncertainty) {
+    if (robust && is.null(fit$robust_vcov))
+      warning("the fit has no robust covariance; the draws use the model-based one")
+    cv <- .klue_estV(fit, robust)
+    root <- .cov_root(cv$V)                                   # V = root %*% t(root)
+    z <- matrix(stats::rnorm(n_draws * ncol(root)), n_draws)
+    pars <- sweep(z %*% t(root), 2, cv$est, "+")
+  } else {
+    pars <- matrix(fit$par, n_draws, length(fit$par), byrow = TRUE)
+  }
+  colnames(pars) <- L$nm
+
+  # For each draw, a class by that draw's shares, and the class's taste coefficients
+  classes <- vapply(seq_len(n_draws), function(r)
+    if (L$C == 1L) 1L else sample.int(L$C, 1L, prob = .klue_shares(pars[r, ], L$delta)), integer(1))
+  priors <- t(vapply(seq_len(n_draws), function(r) {
+    names_r <- if (L$C == 1L) taste else paste0(taste, "_class", classes[r])
+    pars[r, names_r]
+  }, numeric(length(taste))))
+  dimnames(priors) <- list(NULL, taste)
+  attr(priors, "class_draw") <- classes
+  priors
+}
+
+# A square root of a covariance matrix, V = R %*% t(R), from its eigenvalues;
+# small negative eigenvalues from rounding count as zero.
+.cov_root <- function(V) {
+  e <- eigen((V + t(V)) / 2, symmetric = TRUE)
+  if (any(e$values < -1e-8 * max(abs(e$values))))
+    warning("the covariance matrix is not positive semi-definite; its negative eigenvalues count as zero")
+  e$vectors %*% diag(sqrt(pmax(e$values, 0)), length(e$values))
+}
+
 #' Expected choice probabilities from a fitted model
 #'
 #' Returns the \code{n_obs} x \code{J} matrix of choice probabilities of every

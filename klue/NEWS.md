@@ -43,6 +43,12 @@
   `add_status_quo` adds an opt-out without attributes. readxl is a new
   suggested package.
 
+- New `klue_priors()`: prior draws for `klue_design(priors = )` from a fitted
+  model, for example a pilot. Each draw takes the taste coefficients of a
+  class drawn with the class shares, so the design is efficient across the
+  classes; with `parameter_uncertainty = TRUE` (default) the parameters are
+  first drawn around the estimates.
+
 # klue 0.10.0 (2026-09-29)
 
 `klue_mmnl()` now estimates the mixed logit the way Apollo's own example
