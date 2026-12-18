@@ -28,6 +28,11 @@ test_that("dominance follows the signs of the prior", {
   expect_equal(a$cards$dominated, c(FALSE, FALSE, TRUE, TRUE))
   draws <- rbind(c(-2, -1), c(0, -1))                       # mean (-1, -1)
   expect_equal(klue_audit_design(.hand_design(), prior = draws)$cards, a$cards)
+
+  # A prior of 0 leaves x1's direction unknown: alternatives that differ in x1 do not dominate
+  expect_equal(klue_audit_design(.hand_design(), prior = c(0, -1))$cards$dominated, rep(FALSE, 4))
+  d <- .hand_design(); d$cards[3, 2, 1] <- 1                 # card 3: (1, 0.9) against (1, 0.1)
+  expect_equal(klue_audit_design(d, prior = c(0, -1))$cards$dominated, c(FALSE, FALSE, TRUE, FALSE))
 })
 
 test_that("level counts, balance and the correlation with the block number", {
@@ -50,6 +55,8 @@ test_that("a constant column has no correlation; wrong inputs stop", {
   d <- .hand_design(); d$cards[, 2, 2] <- 0                 # a status quo price of zero on every card
   a <- klue_audit_design(d)
   expect_true(is.na(a$blocks$cor[a$blocks$alternative == 2 & a$blocks$attribute == "price"]))
+  expect_false(any(a$levels$alternative == 2 & a$levels$attribute == "price"))   # not a design column
+  expect_equal(a$summary$levels, "x1 2, price 3")                                  # 0 is not a price level
   expect_error(klue_audit_design(.hand_design(), prior = c(1, -1, 1)), "one value per attribute")
   d <- .hand_design(); d$blocks <- list(c(1, 3), 2)
   expect_error(klue_audit_design(d), "every card must be in a block")

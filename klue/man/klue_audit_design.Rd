@@ -12,7 +12,10 @@ klue_audit_design(design, prior = NULL)
 
 \item{prior}{Prior coefficients for the dominance check: a vector over the
 attributes (price last) or a matrix of draws (their mean is used). Default
-the design's \code{dgp$beta_bar}.}
+the design's \code{dgp$beta_bar}. A prior of 0 leaves the attribute's
+direction unknown: alternatives that differ in it do not dominate each
+other. Give 0 to a categorical attribute coded as levels, and to the
+attributes of labelled alternatives, which Ngene leaves out of its check.}
 }
 \value{
 A list of data frames. \code{summary}: one row with the number of
@@ -27,15 +30,18 @@ A list of data frames. \code{summary}: one row with the number of
   correlation with the block number (\code{NA} for a constant column).
 }
 \description{
-Reports, for a design from \code{\link{klue_design}} (or any list with the
-same \code{cards}, \code{blocks} and \code{dgp}), the checks the Ngene manual
-describes for unlabelled designs: cards with two identical alternatives,
-cards with an alternative that another weakly dominates under the signs of
-the prior, cards that repeat an earlier card (alternatives in any order),
+Reports, for a design from \code{\link{klue_design}} or
+\code{\link{klue_read_ngene}} (or any list with the same \code{cards},
+\code{blocks} and \code{dgp}), the checks the Ngene manual describes for
+unlabelled designs: cards with two identical alternatives, cards with an
+alternative that another weakly dominates under the signs of the prior,
+cards that repeat an earlier card (alternatives in any order),
 how often each level appears in each attribute column, overall and per
 block, and the correlation of each attribute column with the block number
-(what Ngene's \code{;block = minsum} keeps small). It reports and does not
-judge: a dominated alternative can be intended, for example to test whether
+(what Ngene's \code{;block = minsum} keeps small). Columns that never vary,
+such as an attribute an alternative does not have or a status quo fixed at
+0, are left out of the level counts. It reports and does not judge: a
+dominated alternative can be intended, for example to test whether
 respondents read the cards.
 }
 \examples{

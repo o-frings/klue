@@ -30,8 +30,18 @@
   with identical alternatives, with an alternative dominated under the signs
   of the prior, or repeating another card; level counts per attribute column,
   overall and per block; and the correlation of each column with the block
-  number. The swap search of `klue_design()` uses the same card rules, now
-  shared helpers; its designs are unchanged.
+  number. An attribute with a prior of 0 has no known direction, so
+  alternatives that differ in it do not dominate each other; columns that
+  never vary are left out of the level counts. The swap search of
+  `klue_design()` uses the same card rules, now shared helpers; its designs
+  under priors without zeros are unchanged.
+
+- New `klue_read_ngene()`: reads Ngene's design table (the "Design | Choice
+  Tasks" sheet of its Excel export, a CSV file or a data frame) into a klue
+  design for `klue_audit_design()` and `klue_simulate(design = )`. `rename`
+  merges attributes named differently in different alternatives, and
+  `add_status_quo` adds an opt-out without attributes. readxl is a new
+  suggested package.
 
 # klue 0.10.0 (2026-09-29)
 

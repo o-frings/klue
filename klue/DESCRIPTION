@@ -38,5 +38,6 @@ Suggests:
     apollo (>= 0.3.0),
     idefix,
     mlogit,
+    readxl,
     testthat
 RoxygenNote: 7.2.3

@@ -131,10 +131,12 @@ klue_design <- function(n_cards = 48L, n_blocks = 4L,
 
 # Card rules shared by klue_design(algorithm = "swap") and klue_audit_design().
 # A card X is a J x K matrix (alternatives x attributes); `signs` holds the sign
-# of each attribute's prior coefficient (0: the attribute is not compared).
+# of each attribute's prior coefficient (0: its direction is unknown).
 
-# Alternative a weakly dominates b: at least as good on every signed attribute
-.dominates <- function(a, b, signs) all((signs * (a - b))[signs != 0] >= 0)
+# Alternative a weakly dominates b: at least as good on every attribute with a
+# known direction, and equal on every attribute without one
+.dominates <- function(a, b, signs)
+  all((signs * (a - b))[signs != 0] >= 0) && all((a == b)[signs == 0])
 
 # Pairs of alternatives where one weakly dominates the other (identical pairs too)
 .card_rule_breaks <- function(X, signs) {
@@ -223,21 +225,27 @@ klue_design <- function(n_cards = 48L, n_blocks = 4L,
 
 #' Check a choice design the way Ngene checks an unlabelled design
 #'
-#' Reports, for a design from \code{\link{klue_design}} (or any list with the
-#' same \code{cards}, \code{blocks} and \code{dgp}), the checks the Ngene manual
-#' describes for unlabelled designs: cards with two identical alternatives,
-#' cards with an alternative that another weakly dominates under the signs of
-#' the prior, cards that repeat an earlier card (alternatives in any order),
+#' Reports, for a design from \code{\link{klue_design}} or
+#' \code{\link{klue_read_ngene}} (or any list with the same \code{cards},
+#' \code{blocks} and \code{dgp}), the checks the Ngene manual describes for
+#' unlabelled designs: cards with two identical alternatives, cards with an
+#' alternative that another weakly dominates under the signs of the prior,
+#' cards that repeat an earlier card (alternatives in any order),
 #' how often each level appears in each attribute column, overall and per
 #' block, and the correlation of each attribute column with the block number
-#' (what Ngene's \code{;block = minsum} keeps small). It reports and does not
-#' judge: a dominated alternative can be intended, for example to test whether
+#' (what Ngene's \code{;block = minsum} keeps small). Columns that never vary,
+#' such as an attribute an alternative does not have or a status quo fixed at
+#' 0, are left out of the level counts. It reports and does not judge: a
+#' dominated alternative can be intended, for example to test whether
 #' respondents read the cards.
 #' @param design A design: \code{cards} (cards x alternatives x attributes),
 #'   \code{blocks} (card indices per block) and \code{dgp}.
 #' @param prior Prior coefficients for the dominance check: a vector over the
 #'   attributes (price last) or a matrix of draws (their mean is used). Default
-#'   the design's \code{dgp$beta_bar}.
+#'   the design's \code{dgp$beta_bar}. A prior of 0 leaves the attribute's
+#'   direction unknown: alternatives that differ in it do not dominate each
+#'   other. Give 0 to a categorical attribute coded as levels, and to the
+#'   attributes of labelled alternatives, which Ngene leaves out of its check.
 #' @return A list of data frames. \code{summary}: one row with the number of
 #'   cards and blocks, the cards with identical alternatives, with a dominated
 #'   alternative and that repeat another card, the number of levels per
@@ -286,11 +294,15 @@ klue_audit_design <- function(design, prior = NULL) {
                            identical = card_flags[, 1], dominated = card_flags[, 2],
                            repeat_of = ifelse(first < seq_len(S), first, NA_integer_))
 
-  # Level counts per attribute column (alternative j, attribute k), overall and per block
-  level_rows <- list()
+  # Level counts per attribute column (alternative j, attribute k), overall and per block;
+  # only columns that vary, whose levels together make the attribute's levels
+  varies <- function(j, k) length(unique(cards[, j, k])) > 1
+  level_rows <- list(); n_levels <- integer(K)
   for (k in seq_len(K)) {
-    levels_k <- sort(unique(as.vector(cards[, , k])))
-    for (j in seq_len(J)) {
+    design_columns <- Filter(function(j) varies(j, k), seq_len(J))
+    levels_k <- sort(unique(as.vector(cards[, design_columns, k])))
+    n_levels[k] <- length(levels_k)
+    for (j in design_columns) {
       v <- cards[, j, k]
       row <- data.frame(alternative = j, attribute = attribute[k], level = levels_k,
                         all = vapply(levels_k, function(l) sum(v == l), integer(1)))
@@ -310,7 +322,6 @@ klue_audit_design <- function(design, prior = NULL) {
     data.frame(alternative = j, attribute = attribute[k], cor = r)
   }))))
 
-  n_levels <- vapply(seq_len(K), function(k) length(unique(as.vector(cards[, , k]))), integer(1))
   summary <- data.frame(cards = S, blocks = length(design$blocks),
                         identical = sum(card_table$identical), dominated = sum(card_table$dominated),
                         repeats = sum(!is.na(card_table$repeat_of)),
@@ -319,6 +330,93 @@ klue_audit_design <- function(design, prior = NULL) {
                         max_block_cor = suppressWarnings(max(abs(block_table$cor), na.rm = TRUE)))
   if (!is.finite(summary$max_block_cor)) summary$max_block_cor <- NA_real_
   list(summary = summary, cards = card_table, levels = level_table, blocks = block_table)
+}
+
+#' Read a design exported from Ngene
+#'
+#' Turns Ngene's table of a design into a klue design, the object
+#' \code{\link{klue_design}} returns, for \code{\link{klue_audit_design}} and
+#' \code{klue_simulate(design = )}. The table is the sheet "Design | Choice
+#' Tasks" of Ngene's Excel export, the same table saved as a CSV file, or that
+#' table read as a data frame. Columns named \code{<alternative>.<attribute>}
+#' become the cards, in the order of the "Choice situation" column; a "Block"
+#' column, when present, gives the blocks. Columns of interactions that Ngene
+#' computed (names with \code{*}) are left out.
+#'
+#' A klue design gives every alternative the same attributes, the cost last.
+#' An alternative without one of the attributes gets 0 there, as a status quo
+#' or a labelled alternative usually has. When one attribute has different
+#' names in different alternatives, \code{rename} gives them one name. The
+#' design's \code{dgp} names the attributes and has no prior, so pass one to
+#' \code{\link{klue_audit_design}}.
+#' @param file A path to an .xlsx or .xls file (needs the readxl package) or
+#'   a .csv file, or a data frame.
+#' @param price Name of the cost attribute (after \code{rename}).
+#' @param sheet Sheet of an Excel file. Default \code{"Design | Choice Tasks"}.
+#' @param rename Optional named character vector, old name = new name, e.g.
+#'   \code{c(cdir = "cost")}.
+#' @param add_status_quo \code{TRUE} adds a last alternative with every
+#'   attribute at 0, for an opt-out that Ngene's table leaves out because it
+#'   has no attributes. Default \code{FALSE}.
+#' @return A design: \code{cards} (cards x alternatives x attributes),
+#'   \code{blocks}, \code{T}, \code{n_cards}, \code{n_blocks}, \code{dgp},
+#'   \code{alternatives} (the names, in the order of the cards' rows) and
+#'   \code{choice_situation} (Ngene's number of each card).
+#' @examples
+#' \dontrun{
+#' d <- klue_read_ngene("design.xlsx", price = "cost")
+#' klue_audit_design(d, prior = c(0.5, 0.5, -1))$summary
+#' }
+#' @export
+klue_read_ngene <- function(file, price, sheet = "Design | Choice Tasks", rename = NULL,
+                            add_status_quo = FALSE) {
+  # The table
+  if (is.data.frame(file)) {
+    table <- file
+  } else if (grepl("\\.xlsx?$", file, ignore.case = TRUE)) {
+    if (!requireNamespace("readxl", quietly = TRUE)) stop("reading an Excel file needs the readxl package")
+    table <- as.data.frame(readxl::read_excel(file, sheet = sheet))
+  } else if (grepl("\\.csv$", file, ignore.case = TRUE)) {
+    table <- utils::read.csv(file, check.names = FALSE)
+  } else stop("file must be an .xlsx, .xls or .csv file, or a data frame")
+  if (!"Choice situation" %in% names(table)) stop("no 'Choice situation' column: is this Ngene's design table?")
+  if ("Design" %in% names(table) && length(unique(table$Design)) > 1)
+    stop("the table holds several designs; pass the rows of one")
+  table <- table[order(table[["Choice situation"]]), , drop = FALSE]
+
+  # Columns <alternative>.<attribute>; interactions hold "*"
+  columns <- grep("^[^*]+\\.[^*]+$", names(table), value = TRUE)
+  if (!length(columns)) stop("no column named <alternative>.<attribute>")
+  alternative <- sub("\\..*$", "", columns)
+  attribute <- sub("^[^.]*\\.", "", columns)
+  renamed <- attribute %in% names(rename)
+  attribute[renamed] <- rename[attribute[renamed]]
+  if (anyDuplicated(paste(alternative, attribute)))
+    stop("an alternative has two columns of the same attribute (after rename)")
+  if (!price %in% attribute)
+    stop("no attribute '", price, "'; the attributes are ", paste(unique(attribute), collapse = ", "))
+
+  # The cards: every alternative gets every attribute, 0 where it has none; the cost last
+  alternatives <- unique(alternative)
+  attributes <- c(setdiff(unique(attribute), price), price)
+  S <- nrow(table); J <- length(alternatives) + add_status_quo; K <- length(attributes)
+  cards <- array(0, c(S, J, K))
+  for (i in seq_along(columns))
+    cards[, match(alternative[i], alternatives), match(attribute[i], attributes)] <- as.numeric(table[[columns[i]]])
+  if (anyNA(cards)) stop("the design has empty cells")
+
+  # The blocks
+  block <- if ("Block" %in% names(table)) table$Block else rep(1L, S)
+  blocks <- lapply(sort(unique(block)), function(g) which(block == g))
+  sizes <- lengths(blocks)
+  if (length(unique(sizes)) > 1) stop("the blocks hold different numbers of cards: ", paste(sizes, collapse = ", "))
+
+  dgp <- klue_dgp(n_generic = K - 1L, n_alternatives = J, labels = attributes)
+  dgp$attr_names <- attributes
+  dgp$beta_bar <- NULL
+  list(cards = cards, blocks = blocks, T = sizes[1], n_cards = S, n_blocks = length(blocks), dgp = dgp,
+       alternatives = c(alternatives, if (add_status_quo) "status_quo"),
+       choice_situation = table[["Choice situation"]])
 }
 
 # Individual betas around the class means; price truncated at -0.1.
