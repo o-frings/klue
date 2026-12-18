@@ -1,0 +1,139 @@
+---
+title: "Before fielding: from a pilot to a checked design and a registered rule"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Before fielding: from a pilot to a checked design and a registered rule}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", message = FALSE)
+library(klue)
+```
+
+A choice experiment can be tested before the main wave on pilot data, on the design, and on the rule that will select the model. The steps below run on a small simulated pilot so that they finish in seconds. The settings for real use are given in the text.
+
+## 1. The pilot
+
+With real data, `klue_database()` turns the pilot's answers into klue's format. Here the pilot is simulated: 200 respondents in two classes, on a first design of 24 cards in 2 blocks, with three attributes and a cost.
+
+```{r pilot}
+dgp <- klue_dgp(n_generic = 3, n_alternatives = 3, labels = c("quality", "nature", "access", "cost"))
+design0 <- klue_design(n_cards = 24, n_blocks = 2, dgp = dgp, algorithm = "swap",
+                       n_start = 2, n_iter = 5000, seed = 1)
+pilot <- klue_simulate(N_per_class = 100, true_K = 2, separation = 1, heterogeneity = 0.2,
+                       seed = 2, dgp = dgp, design = design0)$database
+```
+
+## 2. The selection rule
+
+`klue_rule()` holds every setting of the rule, and `klue_select()` applies it. The rule fits latent class models for a range of class numbers, extends the range while the BIC keeps falling at its top, compares the BIC-best model with mixed logit benchmarks, gives each side a second set of starts unless it already leads clearly, and reads the heterogeneity as discrete, continuous or absent by a BIC margin. Admissibility checks are optional. `?klue_rule` lists the steps and their defaults.
+
+On the pilot, a short version without the benchmark:
+
+```{r select}
+pilot_rule <- klue_rule(C = 1:3, C_cap = NULL, benchmarks = list(), starts = c(10, 5))
+sel <- klue_select(pilot, dgp, pilot_rule, verbose = FALSE)
+sel$decision$decided_by
+pilot_fit <- sel$lcmnl[[as.character(sel$decision$C)]]
+```
+
+Here the decision is a latent class model, `sel$decision$model` is `"lcmnl"`, and `sel$decision$C` gives its number of classes. With benchmarks or admissibility checks, the model can also be the mixed logit (`"mmnl"`), both (`"both"`) or none of the latent class models (`"none_admissible"`); `C` is then `NA` or refers to the latent class half, so check `model` before taking a fit. `klue_select_rule()` reruns the decision on the same fits under other settings, for example another margin, without fitting again.
+
+## 3. The cost attribute
+
+Willingness to pay divides by the cost coefficient. A class whose cost coefficient is near zero or positive has a willingness to pay that is very large or of the wrong sign, and it can dominate a population mean. `klue_cost_check()` tests each class's cost coefficient against zero, one-sided:
+
+```{r cost-check}
+klue_cost_check(pilot_fit)
+```
+
+The classes that pass can be used in `klue_wtp_fn(keep = )`; `left_out` says whether the mean describes the kept classes or counts the others at zero.
+
+How often alternatives are chosen at each cost level shows whether the cost range suits the respondents. Glenk et al. (2024) advise raising the highest cost level when it is still often chosen (their example: above 10 to 15%) and the share has not flattened at the top, and lowering it when the share falls only slightly between the two highest levels at low values (their example: below 5%). `klue_cost_response()` gives the shares overall and by class; `scale = 100` reports costs stored in hundreds:
+
+```{r cost-response}
+response <- klue_cost_response(pilot, pilot_fit, scale = 100)
+response
+top <- response[response$class == "all" & response$cost == max(response$cost), "chosen"]
+```
+
+In this pilot, `r round(100 * top)`% of the alternatives shown at the highest cost level are chosen, above the example of Glenk et al. (2024), so their rule of thumb suggests a higher top level.
+
+`klue_overshoot()` compares the willingness to pay for the best bundle of attribute levels with the highest minus the lowest non-zero cost level, the face-validity check of Glenk et al. (2024):
+
+```{r overshoot}
+klue_overshoot(pilot_fit, pilot, scale = 100)$check
+```
+
+A bundle above the threshold calls for a look at the cost levels, and at the classes with a small cost coefficient, before the main wave.
+
+## 4. A design for the main wave
+
+`klue_priors()` turns the pilot fit into prior draws: each draw takes the coefficients of a class drawn with the class shares, around the estimates. A design built on these draws is efficient over the classes' coefficients.
+
+```{r design}
+set.seed(3)
+priors <- klue_priors(pilot_fit, n_draws = 20)
+design <- klue_design(n_cards = 24, n_blocks = 2, dgp = dgp, priors = priors, algorithm = "swap",
+                      n_start = 2, n_iter = 5000, seed = 4)
+```
+
+For a real study, use more draws and the defaults of `n_start` and `n_iter`; the search takes longer as the draws increase. `klue_audit_design()` applies the checks Ngene applies to an unlabelled design: identical, dominated or repeated cards, level balance, and the correlation of the attributes with the blocks.
+
+```{r audit}
+klue_audit_design(design, prior = priors)$summary
+```
+
+A design built in Ngene enters the same way:
+
+```{r ngene, eval = FALSE}
+design <- klue_read_ngene("design.xlsx", price = "cost")
+klue_audit_design(design, prior = c(0.5, 0.5, 0.5, -1))
+```
+
+## 5. Checking the design with the rule
+
+`klue_check_design()` simulates choices on the design under the preferences the study allows for and applies the rule to each simulated dataset. The populations come from `klue_population()`: here the pilot's two classes, a continuous distribution around their mean, and the two classes joined by a third that ignores the cost.
+
+```{r check}
+B <- pilot_fit$betas
+s <- pilot_fit$class_probs
+populations <- list(
+  as_estimated = klue_population(B, shares = s, sd = 0.1),
+  continuous   = klue_population(colSums(s * B), sd = c(0.5, 0.5, 0.5, 0.15)),
+  ignore_cost  = klue_population(rbind(B, replace(colSums(s * B), 4, 0)), shares = c(0.8 * s, 0.2), sd = 0.1))
+check_rule <- klue_rule(C = 1:3, C_cap = NULL, benchmarks = list(), second_starts = FALSE,
+                        admissible = list(cost = klue_admit_cost()))
+check <- klue_check_design(design, populations, N = 200, rule = check_rule, reps = 1:2, verbose = FALSE)
+check$summary[, c("population", "truth", "C_bic", "C", "correct_C", "admissibility_lowered")]
+```
+
+Without a benchmark, the BIC alone can find classes in continuous preferences; the mixed logit benchmark of the full rule is there to catch them. The cost check removes a class whose cost coefficient is not negative. With the rule the analysis will use, a real check runs at least 20 replications per population, includes the benchmarks, and keeps its results in a folder so that it can stop and resume:
+
+```{r check-real, eval = FALSE}
+rule <- klue_rule(admissible = list(cost = klue_admit_cost()))
+check <- klue_check_design(design, populations, N = 1000, rule = rule, reps = 1:20, dir = "design_check")
+```
+
+`check$classes` holds every class of every fitted model, so questions such as whether the cost-ignoring class was found, and with what cost coefficient, can be answered from the saved tables.
+
+## 6. What to register
+
+Everything the analysis will decide from the data is fixed in the rule object, and the check shows how the rule behaves on the design:
+
+- the rule: `klue_rule(...)` with its settings and admissibility checks, saved with the analysis script;
+- the welfare measures, including how they treat a class that fails the cost check (`keep`, `left_out`);
+- the design, its audit, and the populations and results of the design check;
+- the klue version and the seeds.
+
+Two practical points. The clustering starts can use choice indicators (`klue_lcmnl(feature_type = "onehot")`), which compare respondents by the alternative they chose on each card; that needs the respondents of a block to answer the same cards in the same order, so a fixed card order within blocks keeps the option open. And a pilot that suggests changing the cost levels calls for a new design and a new check, since the priors and the populations come from the pilot.
+
+## References
+
+Glenk, K., Meyerhoff, J., Akaichi, F. and Martin-Ortega, J. (2019). Revisiting cost vector effects in discrete choice experiments. *Resource and Energy Economics* 57, 135-155.
+
+Glenk, K., Meyerhoff, J., Colombo, S. and Faccioli, M. (2024). Enhancing the face validity of choice experiments: A simple diagnostic check. *Ecological Economics* 221, 108160.
+
+Kass, R. E. and Raftery, A. E. (1995). Bayes factors. *Journal of the American Statistical Association* 90, 773-795.

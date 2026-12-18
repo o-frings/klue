@@ -9,7 +9,8 @@ get_random_partition_starts(
   C,
   n_starts = 50L,
   seed = 1L,
-  dgp = DGP_DEFAULT
+  dgp = DGP_DEFAULT,
+  which = seq_len(n_starts)
 )
 }
 \arguments{
@@ -22,6 +23,10 @@ get_random_partition_starts(
 \item{seed}{Integer seed.}
 
 \item{dgp}{DGP specification from \code{\link{klue_dgp}}.}
+
+\item{which}{Which of the \code{n_starts} partitions to build; each has a
+seed of its own, so a subset gives the same starts as the full set.
+Default all.}
 }
 \value{
 A list of starting values: \code{betas} (\code{C} x \code{n_beta}) and \code{shares}, or a list of such lists.

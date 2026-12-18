@@ -56,17 +56,23 @@ A list of four data frames. \code{results}: one row per population
 }
 \description{
 For each population and replication, simulates the choices of \code{N}
-respondents on the design (blocks assigned in turn) and applies
-\code{\link{klue_select}} with \code{rule}, so the check runs the same rule
-as the analysis. Every population in one replication uses the seed
-\code{seed + rep}, for the data and for the random-partition starts, so
-populations are compared on the same block assignment and draws.
+respondents on the design, with the blocks assigned at random in equal
+numbers, and applies \code{\link{klue_select}} with \code{rule}, so the
+check runs the same rule as the analysis. Every population in one
+replication uses the seed \code{seed + rep}, for the data and for the
+random-partition starts, so populations are compared on the same block
+assignment and draws.
 }
 \details{
 With \code{dir}, the three tables are saved there after every replication,
-with the settings; a rerun skips the replications already saved, so a long
-check can stop and resume, or be split over processes by \code{reps}. A
-rerun with other settings in the same folder stops.
+with the settings, and a rerun skips the replications already saved, so a
+long check can stop and resume. The settings are \code{N}, \code{seed},
+the rule, the design (cards, blocks and the dgp's model structure) and the
+populations; a function in the rule or among the populations counts by its
+code and the values it uses. A rerun with other settings in the same folder
+stops; a rerun may add populations under new names. Processes that run at
+the same time need folders of their own; their tables can be joined with
+\code{rbind}.
 }
 \examples{
 \dontrun{

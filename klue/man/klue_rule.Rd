@@ -64,7 +64,9 @@ fixed, and registered, before the data are seen. The steps:
     (\code{starts[2]}), following the BIC-best \code{C} if it moves, and a
     neutral start for the best mixed logit. A local maximum on one side
     favours the other side; one on the leading side could only widen its
-    lead.
+    lead. When the second starts make the largest fitted \code{C} the
+    BIC-best, the extension of step 1 continues, with second starts at each
+    new \code{C}.
   \item The reading: continuous when the best mixed logit's BIC is at least
     \code{margin} points below the BIC-best latent class model's; discrete
     when that model has two or more classes and its BIC is at least
@@ -82,7 +84,9 @@ fixed, and registered, before the data are seen. The steps:
 The model to report: the best mixed logit when the reading is continuous;
 the latent class model of the last two steps when it is discrete, or when
 there is no benchmark; the MNL when it is none; and for a tie both
-(\code{tie = "both"}) or the one with fewer parameters.
+(\code{tie = "both"}) or the one with fewer parameters. When the
+admissibility step leaves no latent class model, the decision says so
+(\code{"none_admissible"}), and a tie goes to the mixed logit.
 }
 \examples{
 klue_rule(C = 1:4, admissible = list(cost = klue_admit_cost()))

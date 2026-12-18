@@ -4,16 +4,22 @@
 #' Check a design with the selection rule before fielding
 #'
 #' For each population and replication, simulates the choices of \code{N}
-#' respondents on the design (blocks assigned in turn) and applies
-#' \code{\link{klue_select}} with \code{rule}, so the check runs the same rule
-#' as the analysis. Every population in one replication uses the seed
-#' \code{seed + rep}, for the data and for the random-partition starts, so
-#' populations are compared on the same block assignment and draws.
+#' respondents on the design, with the blocks assigned at random in equal
+#' numbers, and applies \code{\link{klue_select}} with \code{rule}, so the
+#' check runs the same rule as the analysis. Every population in one
+#' replication uses the seed \code{seed + rep}, for the data and for the
+#' random-partition starts, so populations are compared on the same block
+#' assignment and draws.
 #'
 #' With \code{dir}, the three tables are saved there after every replication,
-#' with the settings; a rerun skips the replications already saved, so a long
-#' check can stop and resume, or be split over processes by \code{reps}. A
-#' rerun with other settings in the same folder stops.
+#' with the settings, and a rerun skips the replications already saved, so a
+#' long check can stop and resume. The settings are \code{N}, \code{seed},
+#' the rule, the design (cards, blocks and the dgp's model structure) and the
+#' populations; a function in the rule or among the populations counts by its
+#' code and the values it uses. A rerun with other settings in the same folder
+#' stops; a rerun may add populations under new names. Processes that run at
+#' the same time need folders of their own; their tables can be joined with
+#' \code{rbind}.
 #' @param design A design from \code{\link{klue_design}} or
 #'   \code{\link{klue_read_ngene}}.
 #' @param populations A named list of \code{\link{klue_population}} results
@@ -60,8 +66,10 @@ klue_check_design <- function(design, populations, N, rule = klue_rule(), reps =
   if (!is.list(populations) || is.null(names(populations)) || any(names(populations) == ""))
     stop("populations must be a named list of klue_population() results")
   if (!inherits(rule, "klue_rule")) stop("rule must come from klue_rule()")
+  clash <- intersect(.par_labels(dgp), c("population", "rep", "C", "class", "share"))
+  if (length(clash)) stop("coefficient label(s) ", paste(clash, collapse = ", "), " clash with columns of the class table; rename them in the dgp")
 
-  tables <- .check_load(dir, .check_settings(N, rule, seed))
+  tables <- .check_load(dir, .check_settings(N, rule, seed, design, populations))
   done <- paste(tables$results$population, tables$results$rep)
 
   for (p in names(populations)) for (r in reps) {
@@ -122,10 +130,32 @@ klue_check_design <- function(design, populations, N, rule = klue_rule(), reps =
   }))
 }
 
-# The settings a saved check must share with a rerun (functions compared by name)
-.check_settings <- function(N, rule, seed) {
-  r <- unclass(rule); r$admissible <- names(r$admissible)
-  list(N = N, seed = seed, rule = r)
+# The settings a saved check must share with a rerun: N, seed, the rule, the
+# design (cards, blocks, the dgp's model structure) and the populations, each
+# function by its code and values, the populations also by draws under a fixed
+# seed (the caller's RNG is left as it was)
+.check_settings <- function(N, rule, seed, design, populations) {
+  r <- unclass(rule)
+  r$admissible <- lapply(r$admissible, .fn_fingerprint)
+  dgp <- design$dgp
+  list(N = N, seed = seed, rule = r,
+       design = list(cards = design$cards, blocks = design$blocks,
+                     dgp = dgp[intersect(c("n_generic", "n_alternatives", "asc_map", "common", "par_labels"), names(dgp))]),
+       populations = lapply(populations, function(pop) list(code = .fn_fingerprint(pop), draws = .with_seed(1L, pop(20L)))))
+}
+
+# A function by its code and the values of its free variables (those its body
+# uses without defining them, e.g. alpha in a klue_admit_cost check or a global
+# threshold), looked up from its environment; functions among them are left out
+.fn_fingerprint <- function(f) {
+  free <- codetools::findGlobals(f, merge = FALSE)$variables
+  values <- mget(free, envir = environment(f), inherits = TRUE, ifnotfound = list(NULL))
+  list(code = deparse(body(f)), values = Filter(function(v) !is.null(v) && !is.function(v), values))
+}
+
+.save_rds_atomic <- function(object, file) {
+  saveRDS(object, paste0(file, ".tmp"))
+  if (!file.rename(paste0(file, ".tmp"), file)) stop("could not write ", file)
 }
 
 # The saved tables of a folder, without the rows of a replication that stopped
@@ -135,12 +165,35 @@ klue_check_design <- function(design, populations, N, rule = klue_rule(), reps =
   if (is.null(dir)) return(empty)
   if (!dir.exists(dir)) dir.create(dir, recursive = TRUE)
   file_settings <- file.path(dir, "settings.rds")
-  if (!file.exists(file_settings)) { saveRDS(settings, file_settings); return(empty) }
-  if (!isTRUE(all.equal(readRDS(file_settings), settings)))
-    stop(dir, " holds a check with other settings (N, seed or rule); use another folder")
+  if (!file.exists(file_settings)) { .save_rds_atomic(settings, file_settings); return(empty) }
+  saved <- readRDS(file_settings)
+  same_pops <- intersect(names(saved$populations), names(settings$populations))
+  fixed <- c("N", "seed", "rule", "design")
+  if (!isTRUE(all.equal(saved[fixed], settings[fixed])) ||
+      !isTRUE(all.equal(saved$populations[same_pops], settings$populations[same_pops])))
+    stop(dir, " holds a check with other settings (N, seed, rule, design or a population of the same name); use another folder")
+  new_pops <- setdiff(names(settings$populations), names(saved$populations))
+  if (length(new_pops)) {                                        # populations added under new names
+    saved$populations <- c(saved$populations, settings$populations[new_pops])
+    .save_rds_atomic(saved, file_settings)
+  }
+  # Column types: the results and candidates by name; in the class table every
+  # column after the identifiers is a coefficient or a standard error
+  types <- list(
+    character = c("population", "truth", "benchmark", "reading", "model", "decided_by", "name", "start", "failed_checks"),
+    logical = c("converged", "admissible"),
+    integer = c("rep", "n_classes", "seed", "C_bic", "C_entropy", "C_admissible", "C", "failed_fits", "k", "class"),
+    numeric = c("lead", "seconds", "LL", "BIC", "entropy", "share"))
   read <- function(name) {
     f <- file.path(dir, paste0(name, ".csv"))
-    if (file.exists(f)) utils::read.csv(f, stringsAsFactors = FALSE) else NULL
+    if (!file.exists(f)) return(NULL)
+    header <- names(utils::read.csv(f, nrows = 1L, check.names = FALSE))
+    classes <- stats::setNames(rep("numeric", length(header)), header)
+    if (name != "classes") classes[] <- NA_character_
+    for (type in names(types)) classes[header %in% types[[type]]] <- type
+    if (name == "classes") classes[setdiff(header, c("population", "rep", "C", "class", "share"))] <- "numeric"
+    utils::read.csv(f, check.names = FALSE, colClasses = classes[!is.na(classes)], na.strings = "NA",
+                    stringsAsFactors = FALSE)
   }
   tables <- list(results = read("results"), candidates = read("candidates"), classes = read("classes"))
   done <- paste(tables$results$population, tables$results$rep)

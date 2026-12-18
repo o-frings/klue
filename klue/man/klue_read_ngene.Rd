@@ -36,7 +36,7 @@ A design: \code{cards} (cards x alternatives x attributes),
 \description{
 Turns Ngene's table of a design into a klue design, the object
 \code{\link{klue_design}} returns, for \code{\link{klue_audit_design}} and
-\code{klue_simulate(design = )}. The table is the sheet "Design | Choice
+\code{\link{klue_check_design}}. The table is the sheet "Design | Choice
 Tasks" of Ngene's Excel export, the same table saved as a CSV file, or that
 table read as a data frame. Columns named \code{<alternative>.<attribute>}
 become the cards, in the order of the "Choice situation" column; a "Block"

@@ -18,7 +18,9 @@
 #'     (\code{starts[2]}), following the BIC-best \code{C} if it moves, and a
 #'     neutral start for the best mixed logit. A local maximum on one side
 #'     favours the other side; one on the leading side could only widen its
-#'     lead.
+#'     lead. When the second starts make the largest fitted \code{C} the
+#'     BIC-best, the extension of step 1 continues, with second starts at each
+#'     new \code{C}.
 #'   \item The reading: continuous when the best mixed logit's BIC is at least
 #'     \code{margin} points below the BIC-best latent class model's; discrete
 #'     when that model has two or more classes and its BIC is at least
@@ -36,7 +38,9 @@
 #' The model to report: the best mixed logit when the reading is continuous;
 #' the latent class model of the last two steps when it is discrete, or when
 #' there is no benchmark; the MNL when it is none; and for a tie both
-#' (\code{tie = "both"}) or the one with fewer parameters.
+#' (\code{tie = "both"}) or the one with fewer parameters. When the
+#' admissibility step leaves no latent class model, the decision says so
+#' (\code{"none_admissible"}), and a tie goes to the mixed logit.
 #' @param C Numbers of classes fitted first. Default \code{1:6}.
 #' @param C_cap Largest \code{C} of the extension; \code{NULL} for none.
 #'   Default \code{12}.
@@ -102,13 +106,16 @@ NULL
 
 #' @rdname klue_admit
 #' @export
-klue_admit_cost <- function(alpha = 0.05, price = NULL)
+klue_admit_cost <- function(alpha = 0.05, price = NULL) {
+  force(alpha); force(price)
   function(fit) all(suppressWarnings(klue_cost_check(fit, price = price, alpha = alpha))$negative)
+}
 
 #' @rdname klue_admit
 #' @export
 klue_admit_signs <- function(signs, alpha = 0.05) {
   if (is.null(names(signs)) || !all(signs %in% c(-1, 1))) stop("signs must be a named vector of 1 and -1")
+  force(alpha)
   function(fit) {
     cv <- .klue_estV(fit, robust = TRUE)
     for (label in names(signs)) {
@@ -122,7 +129,10 @@ klue_admit_signs <- function(signs, alpha = 0.05) {
 
 #' @rdname klue_admit
 #' @export
-klue_admit_share <- function(min_share) function(fit) all(fit$class_probs >= min_share)
+klue_admit_share <- function(min_share) {
+  force(min_share)
+  function(fit) all(fit$class_probs >= min_share)
+}
 
 #' Select a model by the selection rule
 #'
@@ -178,11 +188,19 @@ klue_select <- function(database, dgp = NULL, rule = klue_rule(), n_cores = 1L, 
   mmnl <- lapply(rule$benchmarks, fit_mm)
   for (nm in names(mmnl)) say("mixed logit %s: BIC %.1f", nm, mmnl[[nm]]$BIC)
 
-  # Second starts, for each side that does not already lead by second_margin
+  # Second starts, for each side that does not already lead by second_margin. When
+  # they move the BIC-best C to the top, the extension continues, with second
+  # starts at the new C, until both settle.
   if (rule$second_starts) {
     lead <- .mmnl_lead(lcmnl, mmnl)            # LCMNL's BIC minus the mixed logit's: positive when the mixed logit leads
-    if (is.na(lead) || lead > -rule$second_margin)
+    if (is.na(lead) || lead > -rule$second_margin) repeat {
       lcmnl <- .lcmnl_second_starts(database, dgp, lcmnl, rule, seed, say)
+      if (is.null(nxt <- .extend_next(.bic_of(lcmnl), rule))) break
+      while (!is.null(nxt)) {
+        lcmnl[[as.character(nxt)]] <- fit_lc(nxt)
+        nxt <- .extend_next(.bic_of(lcmnl), rule)
+      }
+    }
     if (!is.na(lead) && lead < rule$second_margin) {
       best <- names(mmnl)[which.min(.bic_of(mmnl))]
       refit <- fit_mm(utils::modifyList(rule$benchmarks[[best]], list(start = "zero", warm_start = NULL)))
@@ -256,14 +274,18 @@ klue_select_rule <- function(candidates, rule) {
   }
 
   lc_choice <- if (is.na(C_admissible)) "none_admissible" else "lcmnl"
+  mnl_admissible <- isTRUE(lc$admissible[lc$C == 1L])
   model <- switch(if (is.na(reading)) "no_benchmark" else reading,
     continuous  = "mmnl",
-    none        = "lcmnl",
-    tie         = if (rule$tie == "both") "both" else {
+    none        = if (mnl_admissible) "lcmnl" else "none_admissible",
+    tie         = if (lc_choice == "none_admissible") "mmnl"          # only the mixed logit is admissible
+                  else if (rule$tie == "both") "both" else {
       k_lc <- lc$k[lc$C == C_bic]; k_mm <- mm$k[mm$name == benchmark]
       if (k_mm < k_lc) "mmnl" else lc_choice
     },
     lc_choice)                                  # discrete, no benchmark, or no mixed logit converged
+  if (identical(reading, "tie") && lc_choice == "none_admissible")
+    steps <- c(steps, "tie: no admissible latent class model, so the mixed logit")
   C <- switch(model, mmnl = NA_integer_, none_admissible = NA_integer_,
               if (identical(reading, "none")) 1L else C_admissible)
   list(C_bic = C_bic, C_entropy = C_entropy, C_admissible = C_admissible, benchmark = benchmark, lead = lead,
@@ -301,9 +323,10 @@ klue_select_rule <- function(candidates, rule) {
 
 # Random-partition starts at the BIC-best C (rule$starts[1]) and its neighbours
 # (rule$starts[2]), following the BIC-best C until it stays; a start replaces a
-# fit when it reaches a higher log-likelihood.
+# fit when it reaches a higher log-likelihood. Each fit records the random
+# starts run at its C (random_starts), so a later call runs only the missing ones.
 .lcmnl_second_starts <- function(database, dgp, lcmnl, rule, seed, say) {
-  run <- stats::setNames(integer(length(lcmnl)), names(lcmnl))     # random starts run so far, by C
+  run <- vapply(lcmnl, function(f) if (is.null(f$random_starts)) 0L else as.integer(f$random_starts), integer(1))
   repeat {
     bic <- .bic_of(lcmnl); C_best <- as.integer(names(bic))[which.min(bic)]
     targets <- intersect(c(C_best - 1L, C_best, C_best + 1L), as.integer(names(lcmnl)))
@@ -314,7 +337,7 @@ klue_select_rule <- function(candidates, rule) {
     for (C in todo) {
       key <- as.character(C); n <- if (C == C_best) rule$starts[1] else rule$starts[2]
       new <- seq.int(run[key] + 1L, n)
-      starts <- get_random_partition_starts(database, C, n_starts = n, seed = seed, dgp = dgp)[new]
+      starts <- get_random_partition_starts(database, C, n_starts = n, seed = seed, dgp = dgp, which = new)
       fits <- lapply(starts, function(s) tryCatch(
         estimate_lcmnl(database, C, start_betas = s$betas, start_shares = s$shares, dgp = dgp, vcov = FALSE),
         error = function(e) NULL))
@@ -322,12 +345,17 @@ klue_select_rule <- function(candidates, rule) {
       run[key] <- n
       current <- if (isTRUE(lcmnl[[key]]$converged)) lcmnl[[key]]$LL else -Inf
       if (max(LL) > current + 1e-6) {
-        best <- estimate_lcmnl(database, C, dgp = dgp, start_par = fits[[which.max(LL)]]$par)   # with its covariance
-        if (isTRUE(best$converged) && best$LL > current + 1e-6) {
+        best <- tryCatch(estimate_lcmnl(database, C, dgp = dgp, start_par = fits[[which.max(LL)]]$par),   # with its covariance
+                         error = function(e) NULL)
+        if (is.null(best)) warning(sprintf(paste("latent classes, C = %d: the best random-partition start (log-likelihood",
+                                                 "%.2f higher) failed in its covariance refit; the fit keeps its earlier optimum"),
+                                           C, max(LL) - current), call. = FALSE)
+        else if (isTRUE(best$converged) && best$LL > current + 1e-6) {
           say("latent classes, C = %d: a random-partition start raises the log-likelihood by %.2f", C, best$LL - current)
           best$start <- "random partition"; lcmnl[[key]] <- best
         }
       }
+      lcmnl[[key]]$random_starts <- n
     }
   }
   lcmnl

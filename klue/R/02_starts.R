@@ -268,12 +268,15 @@ get_mnl_perturbation_starts <- function(database, C, n_starts = 50L,
 #' @param n_starts Number of random partitions.
 #' @param seed Integer seed.
 #' @param dgp DGP specification from \code{\link{klue_dgp}}.
+#' @param which Which of the \code{n_starts} partitions to build; each has a
+#'   seed of its own, so a subset gives the same starts as the full set.
+#'   Default all.
 #' @return A list of starting values: \code{betas} (\code{C} x \code{n_beta}) and \code{shares}, or a list of such lists.
 #' @export
 get_random_partition_starts <- function(database, C, n_starts = 50L,
-                                        seed = 1L, dgp = DGP_DEFAULT) {
+                                        seed = 1L, dgp = DGP_DEFAULT, which = seq_len(n_starts)) {
   N <- length(unique(database$ID))
-  lapply(seq_len(n_starts), function(s) .with_seed(seed * 100000L + 50000L + s, {
+  lapply(which, function(s) .with_seed(seed * 100000L + 50000L + s, {
     labels <- sample.int(C, N, replace = TRUE)
     tries <- 0L
     while (any(tabulate(labels, C) < 3L) && tries < 20L) {

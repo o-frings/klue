@@ -116,3 +116,60 @@ test_that("klue_select with a mixed logit benchmark (Apollo)", {
   expect_equal(sum(s$candidates$model == "mmnl"), 1L)
   expect_true(s$decision$reading %in% c("discrete", "continuous", "none", "tie", "mmnl_failed"))
 })
+
+test_that("checks built in a loop keep their own settings", {
+  p <- c(a_class1 = 1, a_class2 = -0.5, cost_class1 = -1, cost_class2 = -0.2, delta1 = 0)
+  V <- diag(0.01, 5); dimnames(V) <- list(names(p), names(p))
+  fit <- list(par = p, robust_vcov = V, vcov = V, C = 2L, model_type = "LCMNL", class_probs = c(0.5, 0.5),
+              price = c("cost_class1", "cost_class2"))                 # class 2: z = -2
+  checks <- list()
+  for (a in c(0.5, 1e-6)) checks[[as.character(a)]] <- klue_admit_cost(alpha = a)
+  expect_true(checks[["0.5"]](fit)); expect_false(checks[["1e-06"]](fit))
+  shares <- list(); for (m in c(0.4, 0.6)) shares[[as.character(m)]] <- klue_admit_share(m)
+  expect_true(shares[["0.4"]](fit)); expect_false(shares[["0.6"]](fit))
+})
+
+test_that("an inadmissible latent class side is never reported", {
+  d <- klue_select_rule(.cands(c(900, 950), 920, admissible = FALSE), klue_rule())     # the MNL wins but fails
+  expect_equal(d$reading, "none"); expect_equal(d$model, "none_admissible"); expect_true(is.na(d$C))
+  d <- klue_select_rule(.cands(c(1000, 950), 953, admissible = FALSE), klue_rule())    # a tie, no admissible LC
+  expect_equal(d$reading, "tie"); expect_equal(d$model, "mmnl")
+  expect_true(any(grepl("so the mixed logit", d$decided_by)))
+})
+
+test_that("the extension continues when second starts move the BIC-best C to the top", {
+  bic <- c(100, 90, 95, 88, 89, 91)                                   # clustering fits, by C
+  fake_fit <- function(C) list(converged = TRUE, C = C, LL = -bic[C] / 2, k = 5L * C, BIC = bic[C])
+  testthat::local_mocked_bindings(
+    klue_lcmnl = function(database, C, ...) fake_fit(C),
+    .lcmnl_second_starts = function(database, dgp, lcmnl, rule, seed, say) {
+      if (!is.null(lcmnl[["3"]]) && lcmnl[["3"]]$BIC == 95) lcmnl[["3"]]$BIC <- 85   # a better optimum at C = 3
+      lcmnl
+    })
+  s <- klue_select(data.frame(), klue_dgp(2, 3), klue_rule(C = 1:3, C_cap = 6, benchmarks = list()), verbose = FALSE)
+  expect_equal(s$candidates$C, 1:5)                                   # 4 and 5 fitted after C = 3 became the top minimum
+  expect_equal(s$decision$C_bic, 3L)
+})
+
+test_that("a failing covariance refit leaves the fit as it was", {
+  base <- list(converged = TRUE, C = 2L, LL = -500, k = 10L, BIC = 1000, start = "clustering")
+  testthat::local_mocked_bindings(
+    get_random_partition_starts = function(database, C, n_starts, seed, dgp, which = seq_len(n_starts))
+      rep(list(list(betas = NULL, shares = NULL)), length(which)),
+    estimate_lcmnl = function(database, C, start_betas = NULL, start_shares = NULL, dgp, start_par = NULL, vcov = TRUE, ...) {
+      if (!is.null(start_par)) stop("singular")                          # the refit with the covariance
+      list(converged = TRUE, C = C, LL = -400, par = c(a = 1), BIC = 800)
+    })
+  expect_warning(
+    out <- klue:::.lcmnl_second_starts(data.frame(), klue_dgp(2, 3), list(`1` = modifyList(base, list(C = 1L, BIC = 1100)), `2` = base),
+                                       klue_rule(starts = c(2L, 1L)), seed = 1, say = function(...) NULL),
+    "failed in its covariance refit")
+  expect_equal(out[["2"]]$LL, -500); expect_equal(out[["2"]]$start, "clustering")
+  expect_equal(out[["2"]]$random_starts, 2L)
+})
+
+test_that("a subset of random-partition starts equals the same starts from the full set", {
+  db <- .sim_db(); dgp <- klue_dgp(2, 3)
+  full <- get_random_partition_starts(db, 2, n_starts = 5, seed = 3, dgp = dgp)
+  expect_equal(get_random_partition_starts(db, 2, n_starts = 5, seed = 3, dgp = dgp, which = 4:5), full[4:5])
+})

@@ -61,3 +61,17 @@ test_that("wrong tables stop with a message", {
   expect_error(klue_read_ngene(t, price = "cost"), "empty cells")
   expect_error(klue_read_ngene("design.txt", price = "cost"), "xlsx, .xls or .csv")
 })
+
+test_that("an empty Block cell stops; klue_simulate refuses a read design with a clear message", {
+  t <- .ngene_table(); t$Block <- c(1, NA, 2, NA)
+  expect_error(klue_read_ngene(t, price = "cost"), "Block is empty for choice situation")
+  d <- klue_read_ngene(.ngene_table(), price = "cost")
+  expect_error(klue_simulate(N_per_class = 10, design = d, dgp = d$dgp), "klue_check_design")
+  expect_error(klue_simulate(N_per_class = 10, design = d), "do not match dgp")
+
+  # A design from klue_design with its own dgp still simulates
+  dgp <- klue_dgp(3, 3)
+  built <- klue_design(n_cards = 12L, n_blocks = 2L, dgp = dgp, algorithm = "swap", n_start = 1L, n_iter = 2000L, seed = 1L)
+  sim <- klue_simulate(N_per_class = 10, dgp = dgp, design = built)
+  expect_equal(nrow(sim$database), 20 * built$T)
+})

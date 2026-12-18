@@ -72,3 +72,27 @@ test_that("a swap design passes the checks it was built to satisfy", {
   expect_equal(c(s$identical, s$dominated, s$repeats), c(0, 0, 0))
   expect_true(s$level_balanced)
 })
+
+test_that("labelled alternatives with their own levels; the design's priors; missing priors", {
+  cards <- array(0, c(4, 2, 1))
+  cards[, 1, 1] <- c(10, 20, 10, 20); cards[, 2, 1] <- c(1, 2, 2, 1)   # car cost {10, 20}, bus cost {1, 2}
+  d <- list(cards = cards, blocks = list(1:4), dgp = list(attr_names = "cost", beta_bar = -1))
+  a <- klue_audit_design(d)
+  expect_true(a$summary$level_balanced)
+  expect_false(any(a$levels$all == 0))
+  expect_equal(a$summary$levels, "cost 4")                            # levels over the alternatives
+
+  d <- .hand_design(); d$priors <- matrix(c(-1, -1), 1)               # built on a negative prior for x1
+  expect_equal(klue_audit_design(d)$cards, klue_audit_design(.hand_design(), prior = c(-1, -1))$cards)
+  expect_error(klue_audit_design(.hand_design(), prior = c(NA, -1)), "missing values")
+  expect_true(!is.null(klue_design(n_cards = 12L, n_blocks = 2L, dgp = klue_dgp(2, 2), algorithm = "swap",
+                                   n_start = 2L, n_iter = 4000L, seed = 7L)$priors))
+})
+
+test_that("an unlabelled column that never shows a level counts it as 0", {
+  cards <- array(0, c(12, 2, 1))
+  cards[, 1, 1] <- rep(1:4, 3); cards[, 2, 1] <- rep(1:3, 4)          # level 4 never in alternative 2
+  a <- klue_audit_design(list(cards = cards, blocks = list(1:12), dgp = list(attr_names = "x", beta_bar = 1)))
+  expect_false(a$summary$level_balanced)
+  expect_equal(a$levels$all[a$levels$alternative == 2 & a$levels$level == 4], 0L)
+})

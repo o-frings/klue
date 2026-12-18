@@ -51,7 +51,8 @@ A list with elements \code{cards} (an \code{n_cards} by
   \code{priors} is a matrix of draws, local otherwise). With
   \code{algorithm = "swap"} also \code{algorithm} and \code{block_cor}, the
   largest absolute correlation between the blocking column and an attribute
-  column.
+  column. \code{priors} holds the priors as a matrix of draws (one row for a
+  vector), the default prior of \code{\link{klue_audit_design}}.
 }
 \description{
 One locally-D-efficient design is constructed for the whole study (the

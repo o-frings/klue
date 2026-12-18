@@ -29,6 +29,7 @@ LazyData: false
 Depends:
     R (>= 3.6.0)
 Imports:
+    codetools,
     mclust,
     cluster,
     stats,
@@ -37,7 +38,10 @@ Imports:
 Suggests:
     apollo (>= 0.3.0),
     idefix,
+    knitr,
     mlogit,
     readxl,
+    rmarkdown,
     testthat
 RoxygenNote: 7.2.3
+VignetteBuilder: knitr

@@ -65,7 +65,7 @@ klue_dgp <- function(n_generic = 4, n_alternatives = 3, asc_map = NULL,
     npc            = n_beta + n_asc,
     asc_map        = asc_map,
     beta_bar       = c(rep(0.5, n_generic), -1.5),
-    attr_names     = c(paste0("x", 1:n_generic), "price"),
+    attr_names     = if (is.null(labels)) c(paste0("x", 1:n_generic), "price") else as.character(labels),
     price_idx      = n_beta,
     par_labels     = par_labels,
     common         = integer(0)

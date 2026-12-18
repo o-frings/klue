@@ -36,15 +36,14 @@ alternatives shown at a cost level that were chosen (their Table 5; the
 "percentage of alternatives chosen by cost attribute level" of Glenk et al.
 2024, p. 3), and \code{at_least}, the share of tasks whose chosen
 alternative costs that level or more, which is 1 at the lowest level and
-falls as the cost rises (their Fig. 2). The function reports the shares and
-applies no cutoff.
+falls as the cost rises (their Fig. 2). Whether a share calls for other cost
+levels is left to the researcher.
 }
 \details{
 With a fit, each respondent's tasks are also weighted by their posterior
 class probabilities, which gives the same measures class by class. The
-shares mix the cost with the other attributes on the cards, so they
-describe the choices and do not test the cost coefficient;
-\code{\link{klue_cost_check}} does.
+shares mix the cost with the other attributes on the cards; the test of
+a class's cost coefficient is \code{\link{klue_cost_check}}.
 }
 \examples{
 \dontrun{

@@ -129,6 +129,12 @@ Three CSVs are written to `output/` by default (override with `output_dir`):
 
 ---
 
+## 4. Before fielding
+
+The vignette `vignette("before-fielding", package = "klue")` goes from a pilot to a checked design and a registered rule: the selection rule as one object (`klue_rule()`, `klue_select()`), checks of the cost attribute (`klue_cost_check()`, `klue_cost_response()`, `klue_overshoot()`), a design from the pilot (`klue_priors()`, `klue_design()`, `klue_read_ngene()`, `klue_audit_design()`), and the rule applied to data simulated on the design (`klue_population()`, `klue_check_design()`).
+
+---
+
 ## Optional refinements
 
 | Argument | What it does |

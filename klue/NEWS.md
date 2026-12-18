@@ -1,79 +1,34 @@
 # klue (development version)
 
-- `klue_design()` takes `algorithm = "swap"`, which builds the design the way
-  the Ngene manual describes an unlabelled design: level-balanced attribute
-  columns; no card with identical alternatives, an alternative dominated under
-  the signs of the prior, or a repeat of another card; and blocks from the
-  blocking column least correlated with the attributes (Ngene's
-  `;block = minsum`). `n_iter` sets the swap proposals per start. The default,
-  `"modfed"`, is unchanged.
+- `klue_design()` takes `algorithm = "swap"`, which builds the design the way the Ngene manual describes an unlabelled design: level-balanced attribute columns; no card with identical alternatives, an alternative dominated under the signs of the prior, or a repeat of another card; and blocks from the blocking column least correlated with the attributes (Ngene's `;block = minsum`). `n_iter` sets the swap proposals per start. The default, `"modfed"`, is unchanged. Both algorithms return the priors the design was built with (`priors`).
 
-- `klue_wtp_fn()` takes `keep`, the classes to average over. The kept classes'
-  shares are rescaled to sum to one. Use it to leave out a class whose cost
-  coefficient is near zero or positive, whose willingness to pay would
-  otherwise dominate the population mean. `left_out = "zero"` instead counts
-  the left-out classes with a willingness to pay of zero, so the mean still
-  describes the whole sample. `class` is now checked, and the function's body
-  is written out step by step.
+- `klue_wtp_fn()` takes `keep`, the classes to average over. The kept classes' shares are rescaled to sum to one. Use it to leave out a class whose cost coefficient is near zero or positive, whose willingness to pay would otherwise dominate the population mean. `left_out = "zero"` instead counts the left-out classes with a willingness to pay of zero, so the mean still describes the whole sample. `class` is now checked, and the function's body is written out step by step.
 
-- New `klue_cost_check()`: one row per class with its share and cost
-  coefficient, and a one-sided test that the coefficient is negative (robust
-  standard error, 5% by default). The classes that pass go to
-  `klue_wtp_fn(keep = )`.
+- New `klue_cost_check()`: one row per class with its share and cost coefficient, and a one-sided test that the coefficient is negative (robust standard error, 5% by default). The classes that pass go to `klue_wtp_fn(keep = )`.
 
-- New `klue_overshoot()`: the face-validity check of Glenk, Meyerhoff, Colombo
-  and Faccioli (2024). It compares the willingness to pay for the best bundle
-  of attribute levels with the highest minus the lowest non-zero cost level,
-  over all classes or over those in `keep`.
+- New `klue_overshoot()`: the face-validity check of Glenk, Meyerhoff, Colombo and Faccioli (2024). It compares the willingness to pay for the best bundle of attribute levels with the highest minus the lowest non-zero cost level, over all classes or over those in `keep`.
 
-- New `klue_audit_design()`: Ngene's checks of an unlabelled design. Cards
-  with identical alternatives, with an alternative dominated under the signs
-  of the prior, or repeating another card; level counts per attribute column,
-  overall and per block; and the correlation of each column with the block
-  number. An attribute with a prior of 0 has no known direction, so
-  alternatives that differ in it do not dominate each other; columns that
-  never vary are left out of the level counts. The swap search of
-  `klue_design()` uses the same card rules, now shared helpers; its designs
-  under priors without zeros are unchanged.
+- New `klue_audit_design()`: Ngene's checks of an unlabelled design. Cards with identical alternatives, with an alternative dominated under the signs of the prior, or repeating another card; level counts per attribute column, overall and per block, each column over the levels of the columns that share a level with it (all the attribute's levels in an unlabelled design, its own in a labelled alternative); and the correlation of each column with the block number. An attribute with a prior of 0 has no known direction, so alternatives that differ in it do not dominate each other; columns that never vary are left out of the level counts. The default prior is the one the design was built with. The swap search of `klue_design()` uses the same card rules, now shared helpers; its designs under priors without zeros are unchanged.
 
-- New `klue_read_ngene()`: reads Ngene's design table (the "Design | Choice
-  Tasks" sheet of its Excel export, a CSV file or a data frame) into a klue
-  design for `klue_audit_design()` and `klue_simulate(design = )`. `rename`
-  merges attributes named differently in different alternatives, and
-  `add_status_quo` adds an opt-out without attributes. readxl is a new
-  suggested package.
+- New `klue_read_ngene()`: reads Ngene's design table (the "Design | Choice Tasks" sheet of its Excel export, a CSV file or a data frame) into a klue design for `klue_audit_design()` and `klue_check_design()`. `rename` merges attributes named differently in different alternatives, and `add_status_quo` adds an opt-out without attributes. A card without a block stops the reading. readxl is a new suggested package.
 
-- New `klue_priors()`: prior draws for `klue_design(priors = )` from a fitted
-  model, for example a pilot. Each draw takes the taste coefficients of a
-  class drawn with the class shares, so the design is efficient across the
-  classes; with `parameter_uncertainty = TRUE` (default) the parameters are
-  first drawn around the estimates.
+- `klue_simulate()` stops with a message when its dgp has no `beta_bar`, as the dgp of a design read from Ngene, or when the design does not match the dgp.
 
-- New `klue_cost_response()`: for each cost level, the share of the
-  alternatives shown at that level that were chosen and the share of tasks
-  whose chosen alternative costs that much or more (bid acceptance, after
-  Glenk et al. 2019 and 2024), over the sample and, with a fit, by class.
+- New `klue_priors()`: prior draws for `klue_design(priors = )` from a fitted model, for example a pilot. Each draw takes the taste coefficients of a class drawn with the class shares, so the design is efficient across the classes; with `parameter_uncertainty = TRUE` (default) the parameters are first drawn around the estimates.
 
-- New `klue_population()`: simulated respondents as classes with mean
-  coefficients, shares and a normal spread within classes, for
-  `klue_simulate_choices()`. Coefficients are not truncated, so a class can
-  ignore the cost (coefficient 0) or prefer a higher one.
+- New `klue_cost_response()`: for each cost level, the share of the alternatives shown at that level that were chosen and the share of tasks whose chosen alternative costs that much or more (bid acceptance, after Glenk et al. 2019 and 2024), over the sample and, with a fit, by class.
 
-- New `klue_select()`, with its settings in `klue_rule()` and its decision in
-  `klue_select_rule()`: the selection rule as one function. Latent class
-  models with an extension while the BIC falls at the top, mixed logit
-  benchmarks, second starts for a side that does not lead by 10 BIC points,
-  the reading by a BIC margin (6 points by default; Kass and Raftery 1995),
-  and optional entropy and admissibility steps. `klue_admit_cost()`,
-  `klue_admit_signs()` and `klue_admit_share()` are admissibility checks.
-  `klue_select_rule()` reruns the decision on the fitted candidates without
-  refitting. `klue()` is unchanged.
+- New `klue_population()`: simulated respondents as classes with mean coefficients, shares and a normal spread within classes, for `klue_simulate_choices()`. Coefficients are not truncated, so a class can ignore the cost (coefficient 0) or prefer a higher one.
 
-- New `klue_check_design()`: simulates a design under the preferences a
-  study allows for (`klue_population()`) and applies `klue_select()` to each
-  simulated dataset, so the check runs the same rule as the analysis. It
-  returns the decisions, the candidate fits and every class's coefficients,
-  saves them to a folder after every replication, and resumes from it.
+- New `klue_select()`, with its settings in `klue_rule()` and its decision in `klue_select_rule()`: the selection rule as one function. Latent class models with an extension while the BIC falls at the top (also after second starts move the BIC-best number of classes), mixed logit benchmarks, second starts for a side that does not lead by 10 BIC points, the reading by a BIC margin (6 points by default; Kass and Raftery 1995), and optional entropy and admissibility steps. When no latent class model is admissible, the decision says so, and a tie goes to the mixed logit. `klue_admit_cost()`, `klue_admit_signs()` and `klue_admit_share()` are admissibility checks. `klue_select_rule()` reruns the decision on the fitted candidates without refitting. `klue()` is unchanged.
+
+- New `klue_check_design()`: simulates a design under the preferences a study allows for (`klue_population()`) and applies `klue_select()` to each simulated dataset, so the check runs the same rule as the analysis. It returns the decisions, the candidate fits and every class's coefficients, saves them to a folder after every replication, and resumes from it. The folder keeps the settings (N, seed, rule, design and populations, functions by their code and the values of their free variables), and a rerun with other settings stops; processes running at the same time need folders of their own. codetools, part of every R installation, is a new import.
+
+- New vignette "Before fielding": from a pilot to a checked design and a registered rule, with the functions above (`vignette("before-fielding")`).
+
+- `get_random_partition_starts()` takes `which`, the partitions to build; each has a seed of its own, so a subset gives the same starts as the full set.
+
+- `klue_dgp(labels = )` also names the attributes (`attr_names`), so `klue_audit_design()` reports them by label.
 
 # klue 0.10.0 (2026-09-29)
 

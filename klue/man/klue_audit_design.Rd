@@ -12,7 +12,8 @@ klue_audit_design(design, prior = NULL)
 
 \item{prior}{Prior coefficients for the dominance check: a vector over the
 attributes (price last) or a matrix of draws (their mean is used). Default
-the design's \code{dgp$beta_bar}. A prior of 0 leaves the attribute's
+the priors the design was built with (\code{design$priors}), else its
+\code{dgp$beta_bar}. A prior of 0 leaves the attribute's
 direction unknown: alternatives that differ in it do not dominate each
 other. Give 0 to a categorical attribute coded as levels, and to the
 attributes of labelled alternatives, which Ngene leaves out of its check.}
@@ -38,11 +39,14 @@ alternative that another weakly dominates under the signs of the prior,
 cards that repeat an earlier card (alternatives in any order),
 how often each level appears in each attribute column, overall and per
 block, and the correlation of each attribute column with the block number
-(what Ngene's \code{;block = minsum} keeps small). Columns that never vary,
-such as an attribute an alternative does not have or a status quo fixed at
-0, are left out of the level counts. It reports and does not judge: a
-dominated alternative can be intended, for example to test whether
-respondents read the cards.
+(what Ngene's \code{;block = minsum} keeps small). Each column is counted
+over the levels of the columns that share a level with it: in an unlabelled
+design over all the attribute's levels, so a level that a column never shows
+counts 0, and for a labelled alternative with levels of its own over those.
+Columns that never vary, such as an attribute an alternative does not have
+or a status quo fixed at 0, are left out of the level counts. A dominated
+alternative can be intended, for example to test whether respondents read
+the cards.
 }
 \examples{
 \dontrun{

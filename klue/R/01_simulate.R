@@ -83,7 +83,8 @@ generate_segment_deviations <- function(K_classes, n_beta = 5L) {
 #'   \code{priors} is a matrix of draws, local otherwise). With
 #'   \code{algorithm = "swap"} also \code{algorithm} and \code{block_cor}, the
 #'   largest absolute correlation between the blocking column and an attribute
-#'   column.
+#'   column. \code{priors} holds the priors as a matrix of draws (one row for a
+#'   vector), the default prior of \code{\link{klue_audit_design}}.
 #' @export
 klue_design <- function(n_cards = 48L, n_blocks = 4L,
                         dgp = DGP_DEFAULT, priors = NULL,
@@ -126,7 +127,7 @@ klue_design <- function(n_cards = 48L, n_blocks = 4L,
   blocks <- split(perm, rep(1:n_blocks, each = n_cards %/% n_blocks))
   list(cards = cards, blocks = blocks, T = n_cards %/% n_blocks,
        n_cards = n_cards, n_blocks = n_blocks, dgp = dgp,
-       Derror = D$BestDesign$DB.error)
+       Derror = D$BestDesign$DB.error, priors = pd)
 }
 
 # Card rules shared by klue_design(algorithm = "swap") and klue_audit_design().
@@ -220,7 +221,7 @@ klue_design <- function(n_cards = 48L, n_blocks = 4L,
   })
   list(cards = cards, blocks = blocks, T = S %/% n_blocks,
        n_cards = S, n_blocks = n_blocks, dgp = dgp, Derror = best$db,
-       algorithm = "swap", block_cor = max(abs(cor(blk, cols))))
+       algorithm = "swap", block_cor = max(abs(cor(blk, cols))), priors = pd)
 }
 
 #' Check a choice design the way Ngene checks an unlabelled design
@@ -233,16 +234,20 @@ klue_design <- function(n_cards = 48L, n_blocks = 4L,
 #' cards that repeat an earlier card (alternatives in any order),
 #' how often each level appears in each attribute column, overall and per
 #' block, and the correlation of each attribute column with the block number
-#' (what Ngene's \code{;block = minsum} keeps small). Columns that never vary,
-#' such as an attribute an alternative does not have or a status quo fixed at
-#' 0, are left out of the level counts. It reports and does not judge: a
-#' dominated alternative can be intended, for example to test whether
-#' respondents read the cards.
+#' (what Ngene's \code{;block = minsum} keeps small). Each column is counted
+#' over the levels of the columns that share a level with it: in an unlabelled
+#' design over all the attribute's levels, so a level that a column never shows
+#' counts 0, and for a labelled alternative with levels of its own over those.
+#' Columns that never vary, such as an attribute an alternative does not have
+#' or a status quo fixed at 0, are left out of the level counts. A dominated
+#' alternative can be intended, for example to test whether respondents read
+#' the cards.
 #' @param design A design: \code{cards} (cards x alternatives x attributes),
 #'   \code{blocks} (card indices per block) and \code{dgp}.
 #' @param prior Prior coefficients for the dominance check: a vector over the
 #'   attributes (price last) or a matrix of draws (their mean is used). Default
-#'   the design's \code{dgp$beta_bar}. A prior of 0 leaves the attribute's
+#'   the priors the design was built with (\code{design$priors}), else its
+#'   \code{dgp$beta_bar}. A prior of 0 leaves the attribute's
 #'   direction unknown: alternatives that differ in it do not dominate each
 #'   other. Give 0 to a categorical attribute coded as levels, and to the
 #'   attributes of labelled alternatives, which Ngene leaves out of its check.
@@ -265,10 +270,11 @@ klue_audit_design <- function(design, prior = NULL) {
   cards <- design$cards; dgp <- design$dgp
   if (is.null(cards) || length(dim(cards)) != 3L) stop("design$cards must be an array: cards x alternatives x attributes")
   S <- dim(cards)[1]; J <- dim(cards)[2]; K <- dim(cards)[3]
-  if (is.null(prior)) prior <- dgp$beta_bar
-  if (is.null(prior)) stop("give prior: the design has no dgp$beta_bar")
+  if (is.null(prior)) prior <- if (!is.null(design$priors)) design$priors else dgp$beta_bar
+  if (is.null(prior)) stop("give prior: the design has no priors and no dgp$beta_bar")
   signs <- sign(if (is.matrix(prior)) colMeans(prior) else prior)
   if (length(signs) != K) stop("prior must have one value per attribute (", K, ")")
+  if (anyNA(signs)) stop("prior has missing values")
   attribute <- if (!is.null(dgp$attr_names)) dgp$attr_names else paste0("x", seq_len(K))
 
   # The block of each card
@@ -276,10 +282,11 @@ klue_audit_design <- function(design, prior = NULL) {
   for (g in seq_along(design$blocks)) block[design$blocks[[g]]] <- g
   if (any(block == 0L)) stop("every card must be in a block")
 
-  # Card checks
+  # Card checks; each card as a J x K matrix, also with one attribute or alternative
+  card_of <- function(s) matrix(cards[s, , ], J, K)
   same <- function(a, b) all(a == b)
   card_flags <- t(vapply(seq_len(S), function(s) {
-    X <- cards[s, , ]
+    X <- card_of(s)
     pairs <- utils::combn(J, 2)
     identical_alt <- any(apply(pairs, 2, function(p) same(X[p[1], ], X[p[2], ])))
     dominated_alt <- any(apply(pairs, 2, function(p) {
@@ -288,26 +295,28 @@ klue_audit_design <- function(design, prior = NULL) {
     }))
     c(identical_alt, dominated_alt)
   }, logical(2)))
-  keys <- vapply(seq_len(S), function(s) .card_key(cards[s, , ]), character(1))
+  keys <- vapply(seq_len(S), function(s) .card_key(card_of(s)), character(1))
   first <- match(keys, keys)
   card_table <- data.frame(card = seq_len(S), block = block,
                            identical = card_flags[, 1], dominated = card_flags[, 2],
                            repeat_of = ifelse(first < seq_len(S), first, NA_integer_))
 
-  # Level counts per attribute column (alternative j, attribute k), overall and per block;
-  # only columns that vary, whose levels together make the attribute's levels
+  # Level counts per attribute column (alternative j, attribute k), overall and per block,
+  # over the levels of the columns sharing a level with it; only columns that vary
   varies <- function(j, k) length(unique(cards[, j, k])) > 1
   level_rows <- list(); n_levels <- integer(K)
   for (k in seq_len(K)) {
     design_columns <- Filter(function(j) varies(j, k), seq_len(J))
-    levels_k <- sort(unique(as.vector(cards[, design_columns, k])))
-    n_levels[k] <- length(levels_k)
-    for (j in design_columns) {
-      v <- cards[, j, k]
-      row <- data.frame(alternative = j, attribute = attribute[k], level = levels_k,
-                        all = vapply(levels_k, function(l) sum(v == l), integer(1)))
+    n_levels[k] <- length(unique(as.vector(cards[, design_columns, k])))   # over the alternatives
+    own <- lapply(design_columns, function(j) unique(cards[, j, k]))
+    for (i in seq_along(design_columns)) {
+      j <- design_columns[i]; v <- cards[, j, k]
+      sharing <- vapply(own, function(l) length(intersect(l, own[[i]])) > 0, logical(1))
+      levels_jk <- sort(unique(unlist(own[sharing])))
+      row <- data.frame(alternative = j, attribute = attribute[k], level = levels_jk,
+                        all = vapply(levels_jk, function(l) sum(v == l), integer(1)))
       for (g in seq_along(design$blocks))
-        row[[paste0("block_", g)]] <- vapply(levels_k, function(l) sum(v[block == g] == l), integer(1))
+        row[[paste0("block_", g)]] <- vapply(levels_jk, function(l) sum(v[block == g] == l), integer(1))
       level_rows[[length(level_rows) + 1L]] <- row
     }
   }
@@ -336,7 +345,7 @@ klue_audit_design <- function(design, prior = NULL) {
 #'
 #' Turns Ngene's table of a design into a klue design, the object
 #' \code{\link{klue_design}} returns, for \code{\link{klue_audit_design}} and
-#' \code{klue_simulate(design = )}. The table is the sheet "Design | Choice
+#' \code{\link{klue_check_design}}. The table is the sheet "Design | Choice
 #' Tasks" of Ngene's Excel export, the same table saved as a CSV file, or that
 #' table read as a data frame. Columns named \code{<alternative>.<attribute>}
 #' become the cards, in the order of the "Choice situation" column; a "Block"
@@ -407,12 +416,13 @@ klue_read_ngene <- function(file, price, sheet = "Design | Choice Tasks", rename
 
   # The blocks
   block <- if ("Block" %in% names(table)) table$Block else rep(1L, S)
+  if (anyNA(block)) stop("Block is empty for choice situation(s) ",
+                         paste(table[["Choice situation"]][is.na(block)], collapse = ", "))
   blocks <- lapply(sort(unique(block)), function(g) which(block == g))
   sizes <- lengths(blocks)
   if (length(unique(sizes)) > 1) stop("the blocks hold different numbers of cards: ", paste(sizes, collapse = ", "))
 
   dgp <- klue_dgp(n_generic = K - 1L, n_alternatives = J, labels = attributes)
-  dgp$attr_names <- attributes
   dgp$beta_bar <- NULL
   list(cards = cards, blocks = blocks, T = sizes[1], n_cards = S, n_blocks = length(blocks), dgp = dgp,
        alternatives = c(alternatives, if (add_status_quo) "status_quo"),
@@ -549,8 +559,8 @@ klue_draw_betas <- function(fit, N) {
 #' Returns prior draws for \code{klue_design(priors = )}, for example from a
 #' pilot: one row per draw, the taste coefficients (attributes, then the cost)
 #' as columns. Each draw picks a class with the class shares and takes that
-#' class's coefficients, so a design built on the draws is efficient across the
-#' classes, not only at the population mean. With
+#' class's coefficients, so a design built on the draws is efficient over the
+#' classes' coefficients. With
 #' \code{parameter_uncertainty = TRUE} each draw first draws the whole
 #' parameter vector, shares included, from the normal approximation of the
 #' estimates, so the design also allows for the pilot's sampling error.
@@ -728,6 +738,12 @@ klue_simulate <- function(N_per_class = 150, T_tasks = 20, true_K = 2,
                           dgp = DGP_DEFAULT, sep_profile = NULL,
                           attr_corr = NULL, design = NULL, seg_scale = NULL,
                           covariates = FALSE, covariate_strength = 1.0) {
+  if (is.null(dgp$beta_bar))
+    stop("klue_simulate draws classes around dgp$beta_bar, which this dgp lacks; for a design from ",
+         "klue_read_ngene, simulate with klue_check_design() and klue_population()")
+  if (!is.null(design) && !all(dim(design$cards)[2:3] == c(dgp$n_alternatives, dgp$n_beta)))
+    stop("the design's cards (", dim(design$cards)[2], " alternatives, ", dim(design$cards)[3],
+         " attributes) do not match dgp; pass the dgp the design was built with")
   set.seed(seed)
   n_beta <- dgp$n_beta; beta_bar <- dgp$beta_bar
   N <- N_per_class * true_K

@@ -23,8 +23,8 @@ An \code{n_draws} x \code{n_beta} matrix named by the taste labels.
 Returns prior draws for \code{klue_design(priors = )}, for example from a
 pilot: one row per draw, the taste coefficients (attributes, then the cost)
 as columns. Each draw picks a class with the class shares and takes that
-class's coefficients, so a design built on the draws is efficient across the
-classes, not only at the population mean. With
+class's coefficients, so a design built on the draws is efficient over the
+classes' coefficients. With
 \code{parameter_uncertainty = TRUE} each draw first draws the whole
 parameter vector, shares included, from the normal approximation of the
 estimates, so the design also allows for the pilot's sampling error.
