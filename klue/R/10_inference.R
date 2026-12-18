@@ -344,3 +344,96 @@ klue_cost_check <- function(fit, price = NULL, alpha = 0.05, robust = TRUE) {
   if (!any(check$negative)) warning("no class has a significantly negative cost coefficient")
   check
 }
+
+#' Overshooting check of willingness to pay (Glenk et al. 2024)
+#'
+#' Compares the willingness to pay for the best bundle of attributes with the
+#' range of costs the respondents saw, the face-validity check of Glenk,
+#' Meyerhoff, Colombo and Faccioli (2024, Ecological Economics 221, 108160).
+#' Willingness to pay above that range is said to overshoot.
+#'
+#' The threshold is the highest cost level minus the lowest non-zero one, with a
+#' cost of zero taken as the status quo's; when some cost levels are negative,
+#' it is the highest level minus zero. The bundle takes, for each attribute, the
+#' level that gives the greatest willingness to pay: the highest level when the
+#' mean marginal willingness to pay is positive, the lowest when it is negative.
+#' With a negative cost coefficient this is the level with the greatest utility.
+#' Levels count from zero, the status quo of most designs, so a dummy counts 1
+#' and a continuous attribute its value. Constants are left out. The levels and
+#' costs are those of the available alternatives in \code{database}. Each
+#' attribute column takes its best level on its own, so with interaction terms,
+#' or attributes whose levels are not combined freely, the bundle may be no
+#' possible alternative. Then build the bundle as weights for
+#' \code{\link{klue_wtp_fn}} and pass that to \code{\link{klue_nlcom}}.
+#'
+#' Means over classes follow \code{\link{klue_wtp_fn}}, so \code{keep} and
+#' \code{left_out} work as there, for example with the classes that pass
+#' \code{\link{klue_cost_check}}. The standard error treats the chosen levels
+#' as fixed.
+#' @param fit An MNL or constant-share LCMNL klue fit.
+#' @param database The canonical database the fit was estimated on.
+#' @param keep,left_out Classes to average over, and what the mean does with
+#'   the others; see \code{\link{klue_wtp_fn}}.
+#' @param scale Multiplier for willingness to pay and threshold, e.g. 100 when
+#'   the cost column is in hundreds of euros. Default \code{1}.
+#' @return A list of two data frames. \code{bundle}: one row per attribute,
+#'   with its best \code{level}, its mean marginal \code{wtp} and the
+#'   \code{contribution} (level times wtp) to the bundle. \code{check}: the
+#'   \code{threshold}, the bundle's \code{wtp} with its \code{se}, \code{lo}
+#'   and \code{hi} (95\%), the \code{ratio} of wtp to threshold and
+#'   \code{overshoots}, \code{TRUE} when wtp exceeds the threshold.
+#' @examples
+#' \dontrun{
+#' check <- klue_cost_check(fit)
+#' klue_overshoot(fit, database, keep = check$class[check$negative], scale = 100)
+#' }
+#' @export
+klue_overshoot <- function(fit, database, keep = NULL, left_out = c("rescale", "zero"), scale = 1) {
+  left_out <- match.arg(left_out)
+  J <- length(grep("^price_[0-9]+$", names(database)))
+  n_attributes <- length(grep("^x[0-9]+_1$", names(database)))
+  if (J == 0 || n_attributes == 0) stop("database must be klue's canonical format (columns x<a>_<j> and price_<j>)")
+
+  # Taste labels in the fit's order: the attributes, then the cost
+  par_names <- names(fit$par)
+  labels <- if (fit$C == 1) par_names else sub("_class1$", "", grep("_class1$", par_names, value = TRUE))
+  price <- sub("_class1$", "", fit$price[1])
+  if (!identical(labels[n_attributes + 1], price))
+    stop("the database has ", n_attributes, " attributes, but the fit's cost coefficient '", price,
+         "' is not the next label; was the fit estimated on this database?")
+  attributes <- labels[seq_len(n_attributes)]
+
+  # The values an attribute (or the cost) takes on the available alternatives
+  values_of <- function(column) {
+    v <- unlist(lapply(seq_len(J), function(j) {
+      x <- database[[sprintf(column, j)]]
+      available <- database[[paste0("av_", j)]]
+      if (is.null(available)) x else x[available == 1]
+    }))
+    v[!is.na(v)]
+  }
+
+  # The threshold, from the cost levels
+  costs <- unique(values_of("price_%d"))
+  if (any(costs < 0)) threshold <- max(costs)
+  else if (any(costs > 0)) threshold <- max(costs) - min(costs[costs > 0])
+  else stop("the cost column holds no non-zero level")
+
+  # The best level of each attribute, from the sign of its mean marginal WTP
+  wtp <- vapply(attributes, function(a) klue_wtp_fn(fit, stats::setNames(1, a), keep = keep, left_out = left_out)(fit$par), numeric(1))
+  level <- vapply(seq_len(n_attributes), function(a) {
+    v <- values_of(paste0("x", a, "_%d"))
+    if (wtp[a] >= 0) max(v) else min(v)
+  }, numeric(1))
+  bundle <- data.frame(attribute = attributes, level = level, wtp = scale * unname(wtp),
+                       contribution = scale * unname(wtp) * level, row.names = NULL)
+
+  # The bundle's WTP with its standard error
+  total <- klue_nlcom(fit, klue_wtp_fn(fit, stats::setNames(level, attributes), scale = scale,
+                                       keep = keep, left_out = left_out))
+  threshold <- scale * threshold
+  check <- data.frame(threshold = threshold, wtp = total[["estimate"]], se = total[["se"]],
+                      lo = total[["lo"]], hi = total[["hi"]], ratio = total[["estimate"]] / threshold,
+                      overshoots = total[["estimate"]] > threshold)
+  list(bundle = bundle, check = check)
+}

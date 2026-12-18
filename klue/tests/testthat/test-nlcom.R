@@ -150,3 +150,73 @@ test_that("klue_cost_check on estimated fits: z from the robust covariance, MNL,
   cc <- klue_cost_check(F$lcc)                                    # one price for both classes
   expect_equal(cc$cost[1], cc$cost[2]); expect_equal(cc$z[1], cc$z[2])
 })
+
+test_that("klue_overshoot follows the steps of Glenk et al. (2024, Box A1) on an MNL", {
+  # Two attributes: a (0 to 3, positive) and b (dummy, negative); alternative 2 is the status quo at cost 0
+  p <- c(a = 0.5, b = -1, cost = -0.5, k1 = 0.2)
+  V <- diag(0.01, length(p)); dimnames(V) <- list(names(p), names(p))
+  fit <- list(par = p, robust_vcov = V, vcov = V, C = 1L, model_type = "MNL", class_probs = 1, price = "cost")
+  db <- data.frame(x1_1 = c(1, 2, 3), x2_1 = c(0, 1, 1), price_1 = c(1, 2, 5),
+                   x1_2 = 0, x2_2 = 0, price_2 = 0)
+
+  r <- klue_overshoot(fit, db)
+  expect_equal(r$bundle$attribute, c("a", "b"))
+  expect_equal(r$bundle$wtp, c(1, -2))              # -beta / cost
+  expect_equal(r$bundle$level, c(3, 0))             # a at its highest level, b at its lowest
+  expect_equal(r$bundle$contribution, c(3, 0))
+  expect_equal(r$check$threshold, 4)                # 5 minus the lowest non-zero cost, 1
+  expect_equal(r$check$wtp, 3)
+  expect_equal(r$check$ratio, 0.75)
+  expect_false(r$check$overshoots)
+
+  r100 <- klue_overshoot(fit, db, scale = 100)
+  expect_equal(c(r100$check$threshold, r100$check$wtp), c(400, 300))
+
+  db_negative <- db; db_negative$price_1 <- c(-2, 1, 3)
+  expect_equal(klue_overshoot(fit, db_negative)$check$threshold, 3)   # highest level minus zero
+
+  db_av <- rbind(db, data.frame(x1_1 = 100, x2_1 = 0, price_1 = 50, x1_2 = 0, x2_2 = 0, price_2 = 0))
+  db_av$av_1 <- c(1, 1, 1, 0); db_av$av_2 <- 1
+  expect_equal(klue_overshoot(fit, db_av)$check, r$check)            # the unavailable row is ignored
+
+  expect_error(klue_overshoot(fit, data.frame(a = 1)), "canonical format")
+  expect_error(klue_overshoot(fit, data.frame(x1_1 = 1, price_1 = 1)), "was the fit estimated on this database")
+})
+
+test_that("klue_overshoot with classes left out", {
+  # Class 2's cost coefficient is near zero (WTP 200), class 3's positive (WTP -6)
+  p <- c(a_class1 = 1, a_class2 = 2, a_class3 = 3,
+         cost_class1 = -1, cost_class2 = -0.01, cost_class3 = 0.5,
+         delta1 = 0.5, delta2 = -0.5)
+  V <- diag(0.01, length(p)); dimnames(V) <- list(names(p), names(p))
+  fit <- list(par = p, robust_vcov = V, vcov = V, C = 3L, model_type = "LCMNL",
+              class_probs = klue:::.klue_shares(p, 7:8), price = paste0("cost_class", 1:3))
+  db <- data.frame(x1_1 = 0:3, price_1 = c(1, 4, 7, 10), x1_2 = 0, price_2 = 0)
+
+  all_classes <- klue_overshoot(fit, db)
+  expect_equal(all_classes$check$threshold, 9)
+  expect_equal(all_classes$check$wtp, 3 * klue_wtp_fn(fit, c(a = 1))(p))
+  expect_true(all_classes$check$overshoots)
+
+  keep <- klue_cost_check(fit)$class[klue_cost_check(fit)$negative]
+  expect_equal(keep, 1L)
+  kept <- klue_overshoot(fit, db, keep = keep)
+  expect_equal(kept$check$wtp, 3)
+  expect_false(kept$check$overshoots)
+  zero <- klue_overshoot(fit, db, keep = keep, left_out = "zero")
+  expect_equal(zero$check$wtp, 3 * klue:::.klue_shares(p, 7:8)[1])
+})
+
+test_that("klue_overshoot on an estimated fit: levels from the data, total = sum of contributions", {
+  d <- klue_simulate(N_per_class = 150, T_tasks = 8, true_K = 2, separation = 2, heterogeneity = 0.1,
+                     seed = 9, dgp = klue_dgp(2, 3))
+  f <- .lab_fits()$lc
+  r <- klue_overshoot(f, d$database, scale = 100)
+  expect_equal(r$bundle$attribute, c("a", "b"))
+  for (a in 1:2) {
+    v <- unlist(d$database[paste0("x", a, "_", 1:3)])
+    expect_equal(r$bundle$level[a], if (r$bundle$wtp[a] >= 0) max(v) else min(v))
+  }
+  expect_equal(r$check$wtp, sum(r$bundle$contribution), tolerance = 1e-10)
+  expect_true(is.finite(r$check$se) && r$check$se > 0)
+})

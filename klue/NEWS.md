@@ -21,6 +21,11 @@
   standard error, 5% by default). The classes that pass go to
   `klue_wtp_fn(keep = )`.
 
+- New `klue_overshoot()`: the face-validity check of Glenk, Meyerhoff, Colombo
+  and Faccioli (2024). It compares the willingness to pay for the best bundle
+  of attribute levels with the highest minus the lowest non-zero cost level,
+  over all classes or over those in `keep`.
+
 # klue 0.10.0 (2026-09-29)
 
 `klue_mmnl()` now estimates the mixed logit the way Apollo's own example
