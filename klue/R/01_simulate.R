@@ -93,7 +93,7 @@ klue_design <- function(n_cards = 48L, n_blocks = 4L,
                         algorithm = c("modfed", "swap"), n_iter = 60000L) {
   rng <- .rng_get(); on.exit(.rng_set(rng), add = TRUE)   # the caller's stream is left as it was
   algorithm <- match.arg(algorithm)
-  stopifnot(n_cards %% n_blocks == 0L)
+  if (n_cards %% n_blocks != 0L) stop("n_cards (", n_cards, ") must be a multiple of n_blocks (", n_blocks, ")")
   if (algorithm == "swap") {
     if (is.null(priors)) priors <- dgp$beta_bar
     pd <- if (is.matrix(priors)) priors else matrix(priors, nrow = 1)
@@ -594,6 +594,7 @@ klue_draw_betas <- function(fit, N) {
 #' }
 #' @export
 klue_priors <- function(fit, n_draws = 200L, parameter_uncertainty = TRUE, robust = TRUE) {
+  if (!(is.numeric(n_draws) && length(n_draws) == 1L && n_draws >= 1 && n_draws == round(n_draws))) stop("n_draws must be one whole number, 1 or more")
   L <- .fit_layout(fit)
   # The taste labels: the attributes, then the cost; the constants that follow are left out
   labels <- if (L$C == 1L) L$nm else sub("_class1$", "", grep("_class1$", L$nm, value = TRUE))
@@ -671,6 +672,7 @@ klue_population <- function(means, shares = NULL, sd = 0) {
   } else if (length(sd) %in% c(1L, K)) {
     sds <- matrix(sd, C, K, byrow = TRUE)
   } else stop("sd must be one number, one per column of means, or a matrix like means")
+  if (anyNA(sds) || any(sds < 0)) stop("sd must not be negative")
 
   draw <- function(N) {
     classes <- if (C == 1L) rep(1L, N) else sample.int(C, N, replace = TRUE, prob = shares)
@@ -693,6 +695,7 @@ klue_population <- function(means, shares = NULL, sd = 0) {
 #' @param dgp The dgp of the fit.
 #' @export
 klue_predict <- function(fit, database, dgp) {
+  .check_estimated(fit)
   Xf <- .design_full(database, dgp); n <- nrow(database); npc <- dgp$npc
   cls <- if (fit$model_type == "MNL") 1L else seq_len(.fit_layout(fit)$C)
   pr <- lapply(cls, function(c) .row_probs(Xf, matrix(fit$par[(c - 1L) * npc + seq_len(npc)], n, npc, byrow = TRUE)))

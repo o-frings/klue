@@ -163,6 +163,7 @@ klue_admit_share <- function(min_share) {
 klue_select <- function(database, dgp = NULL, rule = klue_rule(), n_cores = 1L, seed = 1L, verbose = TRUE) {
   if (!inherits(rule, "klue_rule")) stop("rule must come from klue_rule()")
   if (is.null(dgp)) dgp <- .dgp_of_database(database)
+  .check_database(database, dgp)   # a data error stops here, not as a model that did not converge
   say <- function(...) if (verbose) message(sprintf(...))
 
   # Latent class models, extended while the BIC keeps falling at the top

@@ -41,6 +41,10 @@ OUTPUT_DIR <- "output"
 #' @export
 klue_dgp <- function(n_generic = 4, n_alternatives = 3, asc_map = NULL,
                      labels = NULL, asc_labels = NULL, common = NULL) {
+  if (!(is.numeric(n_alternatives) && length(n_alternatives) == 1L && n_alternatives >= 2 && n_alternatives == round(n_alternatives)))
+    stop("n_alternatives must be one whole number, 2 or more")
+  if (!(is.numeric(n_generic) && length(n_generic) == 1L && n_generic >= 0 && n_generic == round(n_generic)))
+    stop("n_generic must be one whole number, 0 or more")
   n_beta <- n_generic + 1L         # generic attributes + price
   if (is.null(asc_map)) asc_map <- c(seq_len(n_alternatives - 1L), 0L)
   asc_map <- as.integer(asc_map)

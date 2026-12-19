@@ -83,6 +83,10 @@ Long and wide use the **same argument names** (`attribute_cols`,
 `price_col`, `avail_col`); only the *type* differs (scalar in long,
 length-J vector or named list in wide).
 
+A database passed directly in klue's canonical format (`klue(database = )`, `klue_lcmnl()` and the other estimators) has each respondent's tasks in consecutive rows and the same number of tasks for every respondent, the layout `klue_database()` writes; it drops incomplete respondents. Data in another layout, or with missing or non-numeric values, stop with a message that names the problem.
+
+Coefficients in the hundreds or more (an attribute in small units) can stop the optimiser short of the optimum; `scalings = list(<column> = <divisor>)` rescales a column, as the empirical applications do with travel time in hours and cost in tens of francs.
+
 ---
 
 ## 2b. Simulate data instead (Monte Carlo / methodology testing)

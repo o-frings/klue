@@ -1,3 +1,21 @@
+# klue 0.11.2 (2026-12-19)
+
+Checks of the data and the arguments, from tests of 0.11.1: random inputs to every function, fits under reordered, relabelled and rescaled data, and the likelihood, gradient and covariance against numerical derivatives and a direct implementation. Fits of data in klue's layout are unchanged.
+
+- The estimators check the panel layout their likelihood relies on: each respondent's tasks in consecutive rows, and the same number of tasks for every respondent, the layout `klue_database()` writes. Data in another layout gave a latent class model of wrongly grouped respondents, and wrong cluster-robust standard errors in an MNL, without an error. They now stop with a message that says how to sort the rows or which respondents to drop. `klue_mmnl()` needs each respondent's rows together, and accepts unequal panels; with the rows in another order it returned a fit with LL = -Inf.
+
+- `klue_lcmnl()`, `klue_mmnl()` and `klue_select()` check the data before fitting: the columns the dgp needs, ID without NA, CHOICE a whole number from 1 to J, attribute and cost columns of finite numbers, availability columns of 0 and 1, and no repeated (ID, TASK) pair. A CHOICE of 0, of 1.5 or held as a factor, and a factor attribute, gave a fit marked converged; NA, Inf or a missing column made every start fail. Each now stops with the column or value named. `C` must be one whole number of 1 or more.
+
+- A chosen alternative marked unavailable stops `klue_lcmnl()` before the starts at any C; with two or more classes it returned a fit with LL = -Inf.
+
+- `klue_lcmnl()` warns when no start reaches a finite log-likelihood, when the full-precision fit of the best start fails or does not converge (the screening fit is then kept), and when the covariance cannot be computed. A failed start's progress message shows its error.
+
+- The functions of a fit stop with one message on a fit without estimates, the fit `klue_lcmnl()` returns when no start succeeds.
+
+- Argument checks: `level` in `klue_nlcom()`, `n_draws` in `klue_priors()`, a negative `sd` in `klue_population()`, `n_alternatives` of 2 or more and a whole `n_generic` in `klue_dgp()`, and `n_cards` a multiple of `n_blocks` in `klue_design()`. `klue_overshoot()` stops on NA cost or attribute values of available alternatives, which it dropped. `klue_wald(terms = )` on terms whose covariance is singular stops and points to `fn =`, which tests the directions the data identify.
+
+- New tests: the panel layout, malformed data and arguments, fits under reordered tasks and respondents, renumbered alternatives and rescaled or shifted attributes and cost, the long and wide converters, `klue()` on both, the adjusted Rand index against `mclust::adjustedRandIndex()`, and `klue_demo()`.
+
 # klue 0.11.1 (2026-12-19)
 
 Fixes from tests of 0.11.0 on simulated data, on fits to pilot data with an Ngene design and on fits saved by earlier versions. Estimates, simulated data and welfare measures from the same calls are unchanged.

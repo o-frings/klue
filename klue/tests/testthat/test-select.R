@@ -141,6 +141,7 @@ test_that("the extension continues when second starts move the BIC-best C to the
   bic <- c(100, 90, 95, 88, 89, 91)                                   # clustering fits, by C
   fake_fit <- function(C) list(converged = TRUE, C = C, LL = -bic[C] / 2, k = 5L * C, BIC = bic[C])
   testthat::local_mocked_bindings(
+    .check_database = function(...) invisible(TRUE),                    # the data are a stand-in: the fits are mocked
     klue_lcmnl = function(database, C, ...) fake_fit(C),
     .lcmnl_second_starts = function(database, dgp, lcmnl, rule, seed, say) {
       if (!is.null(lcmnl[["3"]]) && lcmnl[["3"]]$BIC == 95) lcmnl[["3"]]$BIC <- 85   # a better optimum at C = 3

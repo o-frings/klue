@@ -36,10 +36,74 @@ build_design_matrices <- function(database, dgp = DGP_DEFAULT) {
   V <- .row_utilities(Xf, B); V <- V - apply(V, 1, max); E <- exp(V); E / rowSums(E)
 }
 
+# The panel layout the likelihood relies on: each respondent's tasks in
+# consecutive rows, the same number of tasks for every respondent (the format
+# all klue generators and klue_database() produce). The panel sums take each
+# block of T_per_n rows as one respondent, so data in any other layout stop here.
+# Apollo (klue_mmnl) sums each respondent's rows itself and needs them grouped
+# only: balanced = FALSE.
+.check_panel <- function(database, balanced = TRUE) {
+  if (is.null(database$ID)) stop("database has no ID column", call. = FALSE)
+  resp <- match(database$ID, unique(database$ID)); n_tasks <- tabulate(resp)
+  if (balanced && length(unique(n_tasks)) > 1L)
+    stop("every respondent needs the same number of tasks (here ", min(n_tasks), " to ", max(n_tasks),
+         "); klue_database() drops incomplete respondents, or drop them before estimation", call. = FALSE)
+  if (is.unsorted(resp))
+    stop("each respondent's tasks must be in consecutive rows; sort with database[order(database$ID, database$TASK), ]",
+         call. = FALSE)
+  invisible(TRUE)
+}
+
+# Optional per-task availability: wide columns av_1..av_J (1 = available,
+# 0 = not). Absent, or present but all ones -> NULL, and the estimator takes the
+# unchanged (default) code path. When some alternative is unavailable it is
+# masked out of that task's choice set; the chosen one must be available.
+.availability <- function(database, J) {
+  av_cols <- paste0("av_", 1:J)
+  if (!all(av_cols %in% names(database))) return(NULL)
+  A <- vapply(av_cols, function(cc) as.numeric(database[[cc]]), numeric(nrow(database)))
+  if (!any(A == 0)) return(NULL)
+  if (any(rowSums(A * outer(database$CHOICE, seq_len(J), "==")) == 0))
+    stop("chosen alternative marked unavailable (av_j = 0) in some tasks", call. = FALSE)
+  A
+}
+
+# The canonical database the estimators read: a data frame with ID, CHOICE in
+# 1..J, and finite numeric attribute and price columns for every alternative,
+# in the panel layout of .check_panel (balanced = FALSE for Apollo, which sums
+# each respondent's rows itself). Checked on entry, so a data error stops with its column named
+# instead of surfacing inside a start as a failed or meaningless fit.
+.check_database <- function(database, dgp, balanced = TRUE) {
+  if (!is.data.frame(database))
+    stop("database must be a data frame in klue's canonical format (see klue_database())", call. = FALSE)
+  if (!nrow(database)) stop("database has no rows", call. = FALSE)
+  J <- dgp$n_alternatives
+  cols <- unlist(lapply(seq_len(J), function(j) c(paste0("x", seq_len(dgp$n_generic), "_", j), paste0("price_", j))))
+  missing <- setdiff(c("ID", "CHOICE", cols), names(database))
+  if (length(missing))
+    stop("database lacks the column(s) ", paste(missing, collapse = ", "), " that dgp (", dgp$n_generic,
+         " attributes, ", J, " alternatives) needs", call. = FALSE)
+  if (anyNA(database$ID)) stop("ID is missing in ", sum(is.na(database$ID)), " row(s)", call. = FALSE)
+  ch <- database$CHOICE
+  if (!is.numeric(ch) || anyNA(ch) || any(ch != round(ch)) || any(ch < 1 | ch > J))
+    stop("CHOICE must be the number of the chosen alternative, a whole number from 1 to ", J,
+         if (is.factor(ch)) " (it is a factor)", call. = FALSE)
+  bad <- cols[!vapply(cols, function(cc) is.numeric(database[[cc]]) && all(is.finite(database[[cc]])), logical(1))]
+  if (length(bad))
+    stop("attribute and price columns must be numbers without NA or Inf: ", paste(bad, collapse = ", "), call. = FALSE)
+  av <- intersect(paste0("av_", seq_len(J)), names(database))
+  if (length(av) && !all(vapply(av, function(cc) is.numeric(database[[cc]]) && all(database[[cc]] %in% c(0, 1)), logical(1))))
+    stop("availability columns av_1..av_", J, " must be 0 or 1 without NA", call. = FALSE)
+  if ("TASK" %in% names(database) && anyDuplicated(database[c("ID", "TASK")]))
+    stop("some (ID, TASK) pairs appear in more than one row", call. = FALSE)
+  .check_panel(database, balanced)
+  .availability(database, J)
+  invisible(TRUE)
+}
+
 # Everything the likelihood needs, computed once per estimation call.
-# Data are sorted by respondent in blocks of T_per_n rows (the format all
-# klue generators and database builders produce).
 .lcmnl_context <- function(database, dgp) {
+  .check_database(database, dgp)
   N <- length(unique(database$ID))
   T_total <- nrow(database)
   J <- dgp$n_alternatives; n_beta <- dgp$n_beta
@@ -49,20 +113,7 @@ build_design_matrices <- function(database, dgp = DGP_DEFAULT) {
   for (j in 1:J) ch_ind[, j] <- as.numeric(ch == j)
   Xc <- matrix(0, nrow = T_total, ncol = n_beta)         # chosen-alt attributes
   for (j in 1:J) Xc <- Xc + ch_ind[, j] * X[[j]]
-  # Optional per-task availability: wide columns av_1..av_J (1 = available,
-  # 0 = not). Absent, or present but all ones -> full availability, and the
-  # estimator takes the unchanged (default) code path. When some alternative is
-  # unavailable it is masked out of that task's choice set.
-  A <- NULL; has_avail <- FALSE
-  av_cols <- paste0("av_", 1:J)
-  if (all(av_cols %in% names(database))) {
-    A <- vapply(av_cols, function(cc) as.numeric(database[[cc]]), numeric(T_total))
-    if (any(A == 0)) {
-      has_avail <- TRUE
-      if (any(rowSums(A * ch_ind) == 0))
-        stop("chosen alternative marked unavailable (av_j = 0) in some tasks")
-    } else A <- NULL
-  }
+  A <- .availability(database, J); has_avail <- !is.null(A)
   list(X = X, ch_ind = ch_ind, Xc = Xc, N = N, T_total = T_total,
        T_per_n = as.integer(T_total / N), J = J, n_beta = n_beta,
        n_asc = dgp$n_asc, npc = dgp$npc, asc_map = dgp$asc_map,
@@ -892,6 +943,9 @@ klue_lcmnl <- function(database, C, dgp = DGP_DEFAULT,
   estimator <- match.arg(estimator)
   feature_type <- match.arg(feature_type)
   if (estimator == "em" && isTRUE(clean)) stop("clean needs the ml estimator")
+  if (!(is.numeric(C) && length(C) == 1L && !is.na(C) && C >= 1 && C == round(C)))
+    stop("C must be one whole number of classes, 1 or more", call. = FALSE)
+  .check_database(database, dgp)   # before any start, so a data error stops here
   fit_one <- if (estimator == "em") estimate_lcmnl_em else estimate_lcmnl
   if (C == 1L) {                # all six clustering starts coincide at C = 1
     res <- if (estimator == "ml") fit_one(database, 1L, dgp = dgp, maxit = maxit, reltol = reltol)
@@ -939,15 +993,16 @@ klue_lcmnl <- function(database, C, dgp = DGP_DEFAULT,
   nm_ok <- names(all_starts)[!vapply(all_starts, is.null, logical(1))]
   fit_start <- function(nm) {
     t0 <- proc.time()[["elapsed"]]
+    err <- NULL
     res <- tryCatch(
       do.call(fit_one, c(list(database, C, start_betas = all_starts[[nm]]$betas,
                               start_shares = all_starts[[nm]]$shares,
                               dgp = dgp), screen_ctl)),
-      error = function(e) NULL)
+      error = function(e) { err <<- conditionMessage(e); NULL })
     message(sprintf("  [klue C=%d %s/%s] LL = %s (%.1f min)", C, feature_type,
-                    nm, if (is.null(res)) "error" else sprintf("%.1f", res$LL),
+                    nm, if (is.null(res)) paste0("error: ", err) else sprintf("%.1f", res$LL),
                     (proc.time()[["elapsed"]] - t0) / 60))
-    res
+    if (is.null(res)) structure(err, class = "klue_start_error") else res
   }
   fits <- if (n_cores > 1L && length(nm_ok) > 1L) {
     invisible(gc(FALSE))   # shrink the heap the forked children inherit (COW)
@@ -960,13 +1015,13 @@ klue_lcmnl <- function(database, C, dgp = DGP_DEFAULT,
 
   best <- .lcmnl_fail(C, N, dgp$n_beta,
                       extra = list(best_method = NA_character_))
-  method_results <- list()
+  method_results <- list(); start_errors <- character()
   for (nm in nm_ok) {                 # sequential scan -> deterministic winner
     res <- fits[[nm]]
-    if (!is.list(res)) {   # NULL = fit errored (logged in the worker); other
-      if (!is.null(res))   # non-lists are mclapply try-errors from dead workers
-        warning("klue_lcmnl: start '", nm, "' lost to a worker failure: ",
-                paste(as.character(res), collapse = " "), call. = FALSE)
+    if (inherits(res, "klue_start_error")) { start_errors[nm] <- unclass(res); next }
+    if (!is.list(res)) {   # mclapply try-errors from dead workers
+      warning("klue_lcmnl: start '", nm, "' lost to a worker failure: ",
+              paste(as.character(res), collapse = " "), call. = FALSE)
       next
     }
     if (!is.finite(res$LL)) next
@@ -976,6 +1031,10 @@ klue_lcmnl <- function(database, C, dgp = DGP_DEFAULT,
       best$best_method <- nm
     }
   }
+  if (!length(method_results))
+    warning("klue_lcmnl: no start reached a finite log-likelihood at C = ", C, "; the fit returned has LL = -Inf",
+            if (length(start_errors)) paste0(". First error (start '", names(start_errors)[1], "'): ", start_errors[[1]]),
+            call. = FALSE)
   if (clean && length(method_results)) {
     LLs <- vapply(method_results, `[[`, 0, "LL")
     ok <- !vapply(method_results, function(r) isTRUE(r$failed), NA)
@@ -987,14 +1046,18 @@ klue_lcmnl <- function(database, C, dgp = DGP_DEFAULT,
   if (!clean && estimator == "ml" && !is.na(best$best_method) && is.finite(best$LL)) {
     if (isTRUE(screen)) {
       # Polish the loose winner to full precision (this fit also carries vcov).
+      polish_error <- NULL
       polished <- tryCatch(
         estimate_lcmnl(database, C, dgp = dgp, start_par = best$par,
                        maxit = maxit, reltol = reltol),
-        error = function(e) NULL)
+        error = function(e) { polish_error <<- conditionMessage(e); NULL })
       if (!is.null(polished) && polished$converged) {
         polished$best_method <- best$best_method
         best <- polished
-      }
+      } else
+        warning("klue_lcmnl: the full-precision fit from start '", best$best_method, "' at C = ", C,
+                if (is.null(polished)) paste0(" failed (", polish_error, ")") else " did not converge",
+                "; the estimates are those of the screening fit (reltol 1e-6, at most 200 iterations)", call. = FALSE)
     }
     if (is.null(best$vcov)) {
       # No-screen path (winner already tight), or polish failed: attach the
@@ -1002,7 +1065,9 @@ klue_lcmnl <- function(database, C, dgp = DGP_DEFAULT,
       # refresh the status fields that depend on it.
       cv <- tryCatch(.lcmnl_vcov(.lcmnl_context(database, dgp), best$par, C,
                                  .par_labels(dgp), .common_map(dgp, C, .lab("delta", C - 1L))),
-                     error = function(e) NULL)
+                     error = function(e) {
+                       warning("klue_lcmnl: no covariance at C = ", C, " (", conditionMessage(e), ")", call. = FALSE)
+                       NULL })
       if (!is.null(cv)) {
         names(best$par)    <- cv$pnames
         best$vcov          <- cv$vcov

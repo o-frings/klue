@@ -419,6 +419,7 @@ klue_mmnl <- function(database,
     stop("klue_mmnl requires the 'apollo' package (Suggests since 0.9.2); ",
          "install it with install.packages(\"apollo\")", call. = FALSE)
   }
+  .check_database(database, dgp, balanced = FALSE)
   for (a in c("n_draws_stage1", "mu_price_bounds", "sigma_price_bounds"))
     if (!is.null(get(a)))
       warning("klue_mmnl: `", a, "` is deprecated and ignored (klue 0.10.0 ",

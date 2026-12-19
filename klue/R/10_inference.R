@@ -9,8 +9,17 @@
 # difference Jacobian; klue_mean_fn and klue_wtp_fn build the population means of
 # a latent class fit as such functions.
 
+# The placeholder klue_lcmnl returns when no start reached a finite
+# log-likelihood has no estimates; every function of a fit stops on it.
+.check_estimated <- function(fit) {
+  if (is.list(fit) && is.null(fit$par) && identical(fit$LL, -Inf))
+    stop("the fit has no estimates: no start reached a finite log-likelihood (see the warning from klue_lcmnl)", call. = FALSE)
+  invisible(TRUE)
+}
+
 # Pull the estimate vector and a usable covariance (robust unless robust=FALSE).
 .klue_estV <- function(fit, robust = TRUE) {
+  .check_estimated(fit)
   est <- fit$par
   if (is.null(est)) stop("fit has no $par (is this a klue fit?)")
   if (is.null(names(est))) stop("fit$par is unnamed; refit with vcov = TRUE for labelled parameters")
@@ -25,6 +34,7 @@
 # The labels of the fit's cost coefficient, one per class, and the label
 # without its class suffix. A fit without them stops with how to set them.
 .fit_price <- function(fit) {
+  .check_estimated(fit)
   if (!length(fit$price))
     stop("the fit has no fit$price, the labels of its cost coefficient; set it, one label per class, ",
          "e.g. fit$price <- paste0(\"b5_class\", seq_len(fit$C)) when the cost is b5, or fit$price <- \"b5\" in an MNL")
@@ -83,7 +93,10 @@ klue_wald <- function(fit, terms = NULL, value = 0, robust = TRUE, fn = NULL, to
   cv <- .klue_estV(fit, robust); i <- match(terms, names(cv$est))
   if (anyNA(i)) stop("unknown parameter(s): ", paste(terms[is.na(i)], collapse = ", "))
   d <- cv$est[i] - value
-  W <- as.numeric(t(d) %*% solve(cv$V[i, i, drop = FALSE]) %*% d)
+  Vi <- tryCatch(solve(cv$V[i, i, drop = FALSE]), error = function(e)
+    stop("the covariance of ", paste(terms, collapse = ", "), " is singular, so they have no joint Wald test; ",
+         "fn = function(p) p[c(\"", paste(terms, collapse = "\", \""), "\")] tests the directions the data identify", call. = FALSE))
+  W <- as.numeric(t(d) %*% Vi %*% d)
   c(chisq = W, df = length(i), p = stats::pchisq(W, length(i), lower.tail = FALSE))
 }
 
@@ -209,6 +222,7 @@ klue_par <- function(fit, label, class = NULL) {
 #'   step \code{1e-6 * max(|par_i|, 1)}.
 #' @export
 klue_nlcom <- function(fit, fn, robust = TRUE, level = 0.95) {
+  if (!(is.numeric(level) && length(level) == 1L && level > 0 && level < 1)) stop("level must be one number between 0 and 1")
   cv <- .klue_estV(fit, robust); est <- fn(cv$est)
   if (length(est) != 1L) stop("fn must return one number; use klue_wald(fn = ) for a vector")
   J <- .klue_jacobian(fn, cv$est); se <- sqrt(drop(J %*% cv$V %*% t(J)))
@@ -219,6 +233,7 @@ klue_nlcom <- function(fit, fn, robust = TRUE, level = 0.95) {
 
 # Class layout of an MNL or constant-share LCMNL fit from its parameter names.
 .fit_layout <- function(fit) {
+  .check_estimated(fit)
   nm <- names(fit$par)
   if (is.null(nm)) stop("fit$par is unnamed; refit with vcov = TRUE")
   if (!fit$model_type %in% c("MNL", "LCMNL"))
@@ -346,6 +361,7 @@ klue_wtp_fn <- function(fit, num, den = NULL, scale = 1, class = NULL, keep = NU
 klue_cost_check <- function(fit, price = NULL, alpha = 0.05, robust = TRUE) {
   if (!(is.numeric(alpha) && length(alpha) == 1 && alpha > 0 && alpha < 1))
     stop("alpha must be one number between 0 and 1")
+  .check_estimated(fit)
   if (robust && is.null(fit$robust_vcov))
     warning("the fit has no robust covariance; the test uses the model-based one")
   if (is.null(price)) price <- .price_label(fit)
@@ -438,7 +454,8 @@ klue_overshoot <- function(fit, database, keep = NULL, left_out = c("rescale", "
       available <- database[[paste0("av_", j)]]
       if (is.null(available)) x else x[available == 1]
     }))
-    v[!is.na(v)]
+    if (anyNA(v)) stop("the database has NA in ", sub("_%d$", "", column), "_<j> on available alternatives")
+    v
   }
 
   # The threshold, from the cost levels

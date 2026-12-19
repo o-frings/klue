@@ -2,7 +2,7 @@ Package: klue
 Type: Package
 Title: Hybrid Machine Learning and Random-Utility Workflow for Latent
     Class Multinomial Logit Model Specification
-Version: 0.11.1
+Version: 0.11.2
 Authors@R: person("Oliver", "Frings",
                   email = "oliver.frings@ik.me",
                   role = c("aut", "cre"))
@@ -37,11 +37,13 @@ Imports:
     parallel
 Suggests:
     apollo (>= 0.3.0),
+    data.table,
     idefix,
     knitr,
     mlogit,
     readxl,
     rmarkdown,
-    testthat
+    testthat,
+    tibble
 RoxygenNote: 7.2.3
 VignetteBuilder: knitr

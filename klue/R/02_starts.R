@@ -3,8 +3,9 @@
 # (pooled-MNL perturbation, random partition) used by the estimator study.
 
 # Per-respondent revealed-preference signatures: mean chosen-vs-unchosen
-# attribute contrasts, averaged over the (balanced) panel.
+# attribute contrasts, averaged over the panel (in klue's layout, see .check_panel).
 compute_rp_features <- function(database, dgp = DGP_DEFAULT) {
+  .check_panel(database)
   N <- length(unique(database$ID))
   n_obs <- nrow(database)
   J <- dgp$n_alternatives; n_beta <- dgp$n_beta; n_generic <- dgp$n_generic
@@ -30,11 +31,11 @@ compute_rp_features <- function(database, dgp = DGP_DEFAULT) {
 # One-hot choice indicators: N x (T*J), 1 where respondent i chose alt j at
 # task t. The ablation alternative to RP contrasts.
 compute_onehot_features <- function(database, dgp = DGP_DEFAULT) {
+  .check_panel(database)
   N <- length(unique(database$ID))
   n_obs <- nrow(database)
   J <- dgp$n_alternatives
   T_per_n <- as.integer(n_obs / N)
-  stopifnot(N * T_per_n == n_obs)
   ids <- unique(database$ID)
   features <- matrix(0, nrow = N, ncol = T_per_n * J)
   for (i in seq_along(ids)) {
