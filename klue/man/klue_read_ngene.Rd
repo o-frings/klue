@@ -46,7 +46,8 @@ computed (names with \code{*}) are left out.
 \details{
 A klue design gives every alternative the same attributes, the cost last.
 An alternative without one of the attributes gets 0 there, as a status quo
-or a labelled alternative usually has. When one attribute has different
+or a labelled alternative usually has; a message names the alternatives
+whose cost is 0 this way. When one attribute has different
 names in different alternatives, \code{rename} gives them one name. The
 design's \code{dgp} names the attributes and has no prior, so pass one to
 \code{\link{klue_audit_design}}.

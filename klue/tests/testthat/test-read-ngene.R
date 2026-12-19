@@ -40,6 +40,15 @@ test_that("rename, a status quo, no Block column, and a CSV file", {
   expect_equal(klue_read_ngene(f, price = "cost"), klue_read_ngene(.ngene_table(), price = "cost"))
 })
 
+test_that("a message names the alternatives without a cost column", {
+  t <- .ngene_table(); t$alt2.cost <- NULL; t$alt2.y <- c(1, 2, 3, 4)
+  expect_message(d <- klue_read_ngene(t, price = "cost"),
+                 "cost 0 for alternative\\(s\\) without a 'cost' column: alt2 \\(its columns: x, y\\)")
+  expect_equal(d$dgp$attr_names, c("x", "y", "cost"))
+  expect_equal(d$cards[, 2, 3], rep(0, 4))
+  expect_silent(klue_read_ngene(.ngene_table(), price = "cost", add_status_quo = TRUE))   # klue's own status quo
+})
+
 test_that("an alternative without an attribute gets 0 there, and the design goes to the audit", {
   t <- .ngene_table(); t$alt2.x <- NULL
   d <- klue_read_ngene(t, price = "cost")

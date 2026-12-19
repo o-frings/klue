@@ -1,3 +1,21 @@
+# klue 0.11.1 (2026-12-19)
+
+Fixes from tests of 0.11.0 on simulated data, on fits to pilot data with an Ngene design and on fits saved by earlier versions. Estimates, simulated data and welfare measures from the same calls are unchanged.
+
+- `klue_wtp_fn()` takes coefficient labels as `num`, each with weight 1, as `klue_wtp()` and `klue_mean_fn()` do. Unnamed weights stop with a message.
+
+- A fit without `fit$price` (fits saved by klue before 0.10.0) stops `klue_cost_check()`, `klue_wtp_fn()`, `klue_overshoot()`, `klue_priors()` and the cost condition of the selection rule with a message that says how to set it.
+
+- `klue_overshoot()` takes `from`. `"zero"` (the default) counts each attribute from zero, as before. `"worst"` counts it from its level with the least willingness to pay, for designs without a status quo level at zero, such as those of `klue_design()`. The bundle table has a new column, `from`. The vignette uses `"worst"`.
+
+- `klue_read_ngene()` names the alternatives without a cost column, whose cost is 0, with their columns, and points to `rename` for a cost under another name.
+
+- `klue_design()` and `klue_check_design()` leave the caller's random-number stream as they found it, as `klue_select()` does. Their own results are unchanged; code that draws random numbers after calling them draws other numbers than with 0.11.0. `klue_simulate()` sets its seed with `set.seed(seed)`, as before, so random numbers drawn after it continue from that seed; its help page says so.
+
+- A singular fit's error says that its information matrix is singular and names the parameters that are not separately identified.
+
+- `klue_check_design()` warns when it cannot replace a table in `dir`.
+
 # klue 0.11.0 (2026-12-18)
 
 Tools for the welfare measures and for the design stage, and the selection rule as one function, with a vignette. The estimation code is the one of 0.10.0: estimates, simulated data, designs and starting values from the same calls are identical.

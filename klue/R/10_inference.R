@@ -15,9 +15,22 @@
   if (is.null(est)) stop("fit has no $par (is this a klue fit?)")
   if (is.null(names(est))) stop("fit$par is unnamed; refit with vcov = TRUE for labelled parameters")
   V <- if (isTRUE(robust) && !is.null(fit$robust_vcov)) fit$robust_vcov else fit$vcov
+  if ((is.null(V) || anyNA(V)) && isTRUE(fit$singular))
+    stop("fit has no usable covariance: its information matrix is singular, so vcov = TRUE gives none either",
+         if (length(fit$aliased)) paste0("; not separately identified: ", paste(fit$aliased, collapse = ", ")))
   if (is.null(V) || anyNA(V)) stop("fit has no usable covariance (refit with vcov = TRUE)")
   list(est = est, V = V)
 }
+
+# The labels of the fit's cost coefficient, one per class, and the label
+# without its class suffix. A fit without them stops with how to set them.
+.fit_price <- function(fit) {
+  if (!length(fit$price))
+    stop("the fit has no fit$price, the labels of its cost coefficient; set it, one label per class, ",
+         "e.g. fit$price <- paste0(\"b5_class\", seq_len(fit$C)) when the cost is b5, or fit$price <- \"b5\" in an MNL")
+  fit$price
+}
+.price_label <- function(fit) sub("_class1$", "", .fit_price(fit)[1])
 
 # Expand a weight spec into a full-length weight vector over all parameters.
 # `w` is a named numeric vector (parameter -> weight) or a character vector of
@@ -251,7 +264,8 @@ klue_mean_fn <- function(fit, label) {
 #' classes count with a willingness to pay of zero, so the mean still describes
 #' the whole sample.
 #' @param fit An MNL or constant-share LCMNL klue fit.
-#' @param num Named weights over coefficient labels (constants included).
+#' @param num Named weights over coefficient labels (constants included), e.g.
+#'   \code{c(forest = 1)}, or labels, each with weight 1.
 #' @param den Label of the denominator; default the fit's price coefficient.
 #' @param scale Multiplier (e.g. currency units). Default \code{1}.
 #' @param class Optional class number for that class's ratio.
@@ -270,7 +284,11 @@ klue_mean_fn <- function(fit, label) {
 klue_wtp_fn <- function(fit, num, den = NULL, scale = 1, class = NULL, keep = NULL,
                         left_out = c("rescale", "zero")) {
   L <- .fit_layout(fit)
-  if (is.null(den)) den <- sub("_class1$", "", fit$price[1])
+  # The numerator: named weights, or labels with weight 1
+  if (is.character(num)) num <- stats::setNames(rep(1, length(num)), num)
+  if (!is.numeric(num) || is.null(names(num)) || any(names(num) == ""))
+    stop("num must be named weights, e.g. c(forest = 1), or coefficient labels")
+  if (is.null(den)) den <- .price_label(fit)
   all_classes <- seq_len(L$C)
   if (!is.null(class) && !is.null(keep)) stop("give either class or keep, not both")
   if (!is.null(class) && !(length(class) == 1 && class %in% all_classes))
@@ -330,7 +348,7 @@ klue_cost_check <- function(fit, price = NULL, alpha = 0.05, robust = TRUE) {
     stop("alpha must be one number between 0 and 1")
   if (robust && is.null(fit$robust_vcov))
     warning("the fit has no robust covariance; the test uses the model-based one")
-  if (is.null(price)) price <- sub("_class1$", "", fit$price[1])
+  if (is.null(price)) price <- .price_label(fit)
   classes <- seq_len(fit$C)
   cost_names <- if (fit$C == 1) klue_par(fit, price) else klue_par(fit, price, class = classes)
 
@@ -358,8 +376,12 @@ klue_cost_check <- function(fit, price = NULL, alpha = 0.05, robust = TRUE) {
 #' level that gives the greatest willingness to pay: the highest level when the
 #' mean marginal willingness to pay is positive, the lowest when it is negative.
 #' With a negative cost coefficient this is the level with the greatest utility.
-#' Levels count from zero, the status quo of most designs, so a dummy counts 1
-#' and a continuous attribute its value. Constants are left out. The levels and
+#' \code{from} sets the level each attribute counts from. With \code{"zero"}
+#' (the default) it is zero, the status quo of most designs, so a dummy counts 1
+#' and a continuous attribute its value. With \code{"worst"} it is the
+#' attribute's level with the least willingness to pay, for designs without a
+#' status quo level at zero, such as those of \code{\link{klue_design}}, whose
+#' levels run from -1 to 1. Constants are left out. The levels and
 #' costs are those of the available alternatives in \code{database}. Each
 #' attribute column takes its best level on its own, so with interaction terms,
 #' or attributes whose levels are not combined freely, the bundle may be no
@@ -376,9 +398,13 @@ klue_cost_check <- function(fit, price = NULL, alpha = 0.05, robust = TRUE) {
 #'   the others; see \code{\link{klue_wtp_fn}}.
 #' @param scale Multiplier for willingness to pay and threshold, e.g. 100 when
 #'   the cost column is in hundreds of euros. Default \code{1}.
+#' @param from \code{"zero"} (default) or \code{"worst"}: the level each
+#'   attribute counts from, zero or its level with the least willingness to
+#'   pay.
 #' @return A list of two data frames. \code{bundle}: one row per attribute,
-#'   with its best \code{level}, its mean marginal \code{wtp} and the
-#'   \code{contribution} (level times wtp) to the bundle. \code{check}: the
+#'   with the level it counts \code{from}, its best \code{level}, its mean
+#'   marginal \code{wtp} and the \code{contribution} (wtp times level minus
+#'   from) to the bundle. \code{check}: the
 #'   \code{threshold}, the bundle's \code{wtp} with its \code{se}, \code{lo}
 #'   and \code{hi} (95\%), the \code{ratio} of wtp to threshold and
 #'   \code{overshoots}, \code{TRUE} when wtp exceeds the threshold.
@@ -388,8 +414,10 @@ klue_cost_check <- function(fit, price = NULL, alpha = 0.05, robust = TRUE) {
 #' klue_overshoot(fit, database, keep = check$class[check$negative], scale = 100)
 #' }
 #' @export
-klue_overshoot <- function(fit, database, keep = NULL, left_out = c("rescale", "zero"), scale = 1) {
+klue_overshoot <- function(fit, database, keep = NULL, left_out = c("rescale", "zero"), scale = 1,
+                           from = c("zero", "worst")) {
   left_out <- match.arg(left_out)
+  from <- match.arg(from)
   J <- length(grep("^price_[0-9]+$", names(database)))
   n_attributes <- length(grep("^x[0-9]+_1$", names(database)))
   if (J == 0 || n_attributes == 0) stop("database must be klue's canonical format (columns x<a>_<j> and price_<j>)")
@@ -397,7 +425,7 @@ klue_overshoot <- function(fit, database, keep = NULL, left_out = c("rescale", "
   # Taste labels in the fit's order: the attributes, then the cost
   par_names <- names(fit$par)
   labels <- if (fit$C == 1) par_names else sub("_class1$", "", grep("_class1$", par_names, value = TRUE))
-  price <- sub("_class1$", "", fit$price[1])
+  price <- .price_label(fit)
   if (!identical(labels[n_attributes + 1], price))
     stop("the database has ", n_attributes, " attributes, but the fit's cost coefficient '", price,
          "' is not the next label; was the fit estimated on this database?")
@@ -419,17 +447,18 @@ klue_overshoot <- function(fit, database, keep = NULL, left_out = c("rescale", "
   else if (any(costs > 0)) threshold <- max(costs) - min(costs[costs > 0])
   else stop("the cost column holds no non-zero level")
 
-  # The best level of each attribute, from the sign of its mean marginal WTP
+  # The best level of each attribute, from the sign of its mean marginal WTP,
+  # and the level it counts from: zero, or the level with the least WTP
   wtp <- vapply(attributes, function(a) klue_wtp_fn(fit, stats::setNames(1, a), keep = keep, left_out = left_out)(fit$par), numeric(1))
-  level <- vapply(seq_len(n_attributes), function(a) {
-    v <- values_of(paste0("x", a, "_%d"))
-    if (wtp[a] >= 0) max(v) else min(v)
-  }, numeric(1))
-  bundle <- data.frame(attribute = attributes, level = level, wtp = scale * unname(wtp),
-                       contribution = scale * unname(wtp) * level, row.names = NULL)
+  span <- lapply(seq_len(n_attributes), function(a) range(values_of(paste0("x", a, "_%d"))))
+  level <- vapply(seq_len(n_attributes), function(a) if (wtp[a] >= 0) span[[a]][2] else span[[a]][1], numeric(1))
+  reference <- if (from == "zero") rep(0, n_attributes) else
+    vapply(seq_len(n_attributes), function(a) if (wtp[a] >= 0) span[[a]][1] else span[[a]][2], numeric(1))
+  bundle <- data.frame(attribute = attributes, from = reference, level = level, wtp = scale * unname(wtp),
+                       contribution = scale * unname(wtp) * (level - reference), row.names = NULL)
 
   # The bundle's WTP with its standard error
-  total <- klue_nlcom(fit, klue_wtp_fn(fit, stats::setNames(level, attributes), scale = scale,
+  total <- klue_nlcom(fit, klue_wtp_fn(fit, stats::setNames(level - reference, attributes), scale = scale,
                                        keep = keep, left_out = left_out))
   threshold <- scale * threshold
   check <- data.frame(threshold = threshold, wtp = total[["estimate"]], se = total[["se"]],

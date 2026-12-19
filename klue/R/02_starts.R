@@ -45,18 +45,21 @@ compute_onehot_features <- function(database, dgp = DGP_DEFAULT) {
   features
 }
 
-# Evaluate expr under a fixed seed, then restore the caller's RNG state:
-# deterministic clustering/start generation must not silently reset or
-# advance the caller's random-number stream.
+# The caller's RNG state, and putting it back. A function that seeds its own
+# draws saves the state on entry and restores it on exit, so it neither resets
+# nor advances the caller's random-number stream:
+#   rng <- .rng_get(); on.exit(.rng_set(rng), add = TRUE)
+.rng_get <- function() {
+  if (exists(".Random.seed", envir = globalenv(), inherits = FALSE)) get(".Random.seed", envir = globalenv()) else NULL
+}
+.rng_set <- function(state) {
+  if (!is.null(state)) assign(".Random.seed", state, envir = globalenv())
+  else if (exists(".Random.seed", envir = globalenv(), inherits = FALSE)) rm(".Random.seed", envir = globalenv())
+}
+
+# Evaluate expr under a fixed seed, then restore the caller's RNG state.
 .with_seed <- function(seed, expr) {
-  old <- if (exists(".Random.seed", envir = globalenv(), inherits = FALSE))
-    get(".Random.seed", envir = globalenv()) else NULL
-  on.exit({
-    if (is.null(old)) {
-      if (exists(".Random.seed", envir = globalenv(), inherits = FALSE))
-        rm(".Random.seed", envir = globalenv())
-    } else assign(".Random.seed", old, envir = globalenv())
-  }, add = TRUE)
+  rng <- .rng_get(); on.exit(.rng_set(rng), add = TRUE)
   set.seed(seed)
   expr
 }

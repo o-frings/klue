@@ -61,10 +61,10 @@ top <- response[response$class == "all" & response$cost == max(response$cost), "
 
 In this pilot, `r round(100 * top)`% of the alternatives shown at the highest cost level are chosen, above the example of Glenk et al. (2024), so their rule of thumb suggests a higher top level.
 
-`klue_overshoot()` compares the willingness to pay for the best bundle of attribute levels with the highest minus the lowest non-zero cost level, the face-validity check of Glenk et al. (2024):
+`klue_overshoot()` compares the willingness to pay for the best bundle of attribute levels with the highest minus the lowest non-zero cost level, the face-validity check of Glenk et al. (2024). The pilot's attributes run from -1 to 1 and have no status quo level, so each attribute counts from its worst level (`from = "worst"`); with a status quo coded 0, the default `from = "zero"` counts from it:
 
 ```{r overshoot}
-klue_overshoot(pilot_fit, pilot, scale = 100)$check
+klue_overshoot(pilot_fit, pilot, scale = 100, from = "worst")$check
 ```
 
 A bundle above the threshold calls for a look at the cost levels, and at the classes with a small cost coefficient, before the main wave.

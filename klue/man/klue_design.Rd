@@ -36,7 +36,8 @@ averaged over the draws. Defaults to \code{dgp$beta_bar} when \code{NULL}.}
 
 \item{n_start}{Number of random starting designs for the search.}
 
-\item{seed}{Integer seed for reproducible design construction and blocking.}
+\item{seed}{Integer seed for reproducible design construction and blocking.
+The caller's random-number stream is left as it was.}
 
 \item{algorithm}{\code{"modfed"} or \code{"swap"}; see Details.}
 

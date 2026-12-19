@@ -913,7 +913,7 @@ klue_lcmnl <- function(database, C, dgp = DGP_DEFAULT,
 .lc_ok <- function(fit, alpha_cost = NULL) {
   if (isTRUE(fit$failed) || !is.finite(fit$LL) || is.null(fit$robust_vcov)) return(FALSE)
   if (is.null(alpha_cost)) return(TRUE)
-  pr <- fit$price; z <- fit$par[pr] / sqrt(diag(fit$robust_vcov)[pr])
+  pr <- .fit_price(fit); z <- fit$par[pr] / sqrt(diag(fit$robust_vcov)[pr])
   all(is.finite(z) & z < stats::qnorm(alpha_cost))
 }
 

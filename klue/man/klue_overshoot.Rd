@@ -9,7 +9,8 @@ klue_overshoot(
   database,
   keep = NULL,
   left_out = c("rescale", "zero"),
-  scale = 1
+  scale = 1,
+  from = c("zero", "worst")
 )
 }
 \arguments{
@@ -22,11 +23,16 @@ the others; see \code{\link{klue_wtp_fn}}.}
 
 \item{scale}{Multiplier for willingness to pay and threshold, e.g. 100 when
 the cost column is in hundreds of euros. Default \code{1}.}
+
+\item{from}{\code{"zero"} (default) or \code{"worst"}: the level each
+attribute counts from, zero or its level with the least willingness to
+pay.}
 }
 \value{
 A list of two data frames. \code{bundle}: one row per attribute,
-  with its best \code{level}, its mean marginal \code{wtp} and the
-  \code{contribution} (level times wtp) to the bundle. \code{check}: the
+  with the level it counts \code{from}, its best \code{level}, its mean
+  marginal \code{wtp} and the \code{contribution} (wtp times level minus
+  from) to the bundle. \code{check}: the
   \code{threshold}, the bundle's \code{wtp} with its \code{se}, \code{lo}
   and \code{hi} (95\%), the \code{ratio} of wtp to threshold and
   \code{overshoots}, \code{TRUE} when wtp exceeds the threshold.
@@ -44,8 +50,12 @@ it is the highest level minus zero. The bundle takes, for each attribute, the
 level that gives the greatest willingness to pay: the highest level when the
 mean marginal willingness to pay is positive, the lowest when it is negative.
 With a negative cost coefficient this is the level with the greatest utility.
-Levels count from zero, the status quo of most designs, so a dummy counts 1
-and a continuous attribute its value. Constants are left out. The levels and
+\code{from} sets the level each attribute counts from. With \code{"zero"}
+(the default) it is zero, the status quo of most designs, so a dummy counts 1
+and a continuous attribute its value. With \code{"worst"} it is the
+attribute's level with the least willingness to pay, for designs without a
+status quo level at zero, such as those of \code{\link{klue_design}}, whose
+levels run from -1 to 1. Constants are left out. The levels and
 costs are those of the available alternatives in \code{database}. Each
 attribute column takes its best level on its own, so with interaction terms,
 or attributes whose levels are not combined freely, the bundle may be no

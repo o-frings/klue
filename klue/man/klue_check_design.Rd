@@ -29,7 +29,8 @@ klue_check_design(
 
 \item{reps}{Replication numbers. Default \code{1:20}.}
 
-\item{seed}{Base seed. Default \code{1}.}
+\item{seed}{Base seed: replication \code{r} uses \code{seed + r}. Default
+\code{1}. The caller's random-number stream is left as it was.}
 
 \item{n_cores}{Cores for the latent class starts. Default \code{1}.}
 

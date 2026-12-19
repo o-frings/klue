@@ -35,7 +35,9 @@ grand mean \code{beta_bar}.}
 \item{heterogeneity}{Within-class standard deviation of the individual
 coefficients.}
 
-\item{seed}{Integer seed for reproducible simulation.}
+\item{seed}{Integer seed for reproducible simulation, set with
+\code{set.seed(seed)}: random numbers drawn after the call continue
+from it.}
 
 \item{class_proportions}{Optional numeric vector of class shares summing to
 one. When \code{NULL}, classes are equally sized. Ignored when

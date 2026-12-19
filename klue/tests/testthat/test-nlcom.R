@@ -104,6 +104,29 @@ test_that("keep works on an estimated fit and through klue_nlcom", {
   expect_equal(klue_wtp_fn(m, c(a = 1), keep = 1)(m$par), klue_wtp_fn(m, c(a = 1))(m$par))
 })
 
+test_that("num as labels; a fit without fit$price; a singular fit", {
+  F <- .lab_fits(); f <- F$lc
+  expect_equal(klue_wtp_fn(f, "a")(f$par), klue_wtp_fn(f, c(a = 1))(f$par))
+  expect_equal(klue_wtp_fn(f, c("a", "b"), keep = 2)(f$par), klue_wtp_fn(f, c(a = 1, b = 1), keep = 2)(f$par))
+  expect_equal(klue_wtp_fn(F$mnl, "a")(F$mnl$par), klue_wtp_fn(F$mnl, c(a = 1))(F$mnl$par))
+  expect_error(klue_wtp_fn(f, c(1, 2)), "num must be named weights")
+
+  # A fit without the labels of its cost coefficient stops with how to set them
+  old <- f; old$price <- NULL
+  expect_error(klue_cost_check(old), "no fit\\$price")
+  expect_error(klue_wtp_fn(old, "a"), "no fit\\$price")
+  expect_error(klue_priors(old, 2), "no fit\\$price")
+  expect_equal(klue_wtp_fn(old, "a", den = "cost")(f$par), klue_wtp_fn(f, "a")(f$par))   # den given: no price needed
+  old$price <- paste0("cost_class", 1:2)
+  expect_equal(klue_cost_check(old), klue_cost_check(f))
+
+  # A singular fit says so, with the parameters that are not identified
+  s <- f; s$singular <- TRUE; s$aliased <- c("a_class2", "b_class2"); s$vcov[] <- NA; s$robust_vcov[] <- NA
+  expect_error(klue_nlcom(s, klue_wtp_fn(s, "a")), "singular.*not separately identified: a_class2, b_class2")
+  s$singular <- FALSE
+  expect_error(klue_nlcom(s, klue_wtp_fn(s, "a")), "refit with vcov = TRUE")
+})
+
 test_that("klue_cost_check tests each class's cost coefficient one-sided", {
   # A hand-made three-class fit: clearly negative, near zero, positive
   p <- c(a_class1 = 1, a_class2 = 2, a_class3 = 3,
@@ -171,6 +194,18 @@ test_that("klue_overshoot follows the steps of Glenk et al. (2024, Box A1) on an
 
   r100 <- klue_overshoot(fit, db, scale = 100)
   expect_equal(c(r100$check$threshold, r100$check$wtp), c(400, 300))
+
+  # from = "worst": each attribute from its level with the least WTP
+  expect_equal(r$bundle$from, c(0, 0))
+  w <- klue_overshoot(fit, db, from = "worst")
+  expect_equal(w$bundle$from, c(0, 1))              # a from its lowest level, b from its highest
+  expect_equal(w$bundle$level, c(3, 0))
+  expect_equal(w$bundle$contribution, c(3, 2))      # 1 x (3 - 0) and -2 x (0 - 1)
+  expect_equal(w$check$wtp, 5)
+  expect_true(w$check$overshoots)
+  expect_error(klue_overshoot(fit, db, from = "best"), "should be one of")
+  no_price <- fit; no_price$price <- NULL
+  expect_error(klue_overshoot(no_price, db), "no fit\\$price")
 
   db_negative <- db; db_negative$price_1 <- c(-2, 1, 3)
   expect_equal(klue_overshoot(fit, db_negative)$check$threshold, 3)   # highest level minus zero

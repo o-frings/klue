@@ -73,6 +73,7 @@ generate_segment_deviations <- function(K_classes, n_beta = 5L) {
 #' @param n_lvls Number of attribute levels per attribute.
 #' @param n_start Number of random starting designs for the search.
 #' @param seed Integer seed for reproducible design construction and blocking.
+#'   The caller's random-number stream is left as it was.
 #' @param algorithm \code{"modfed"} or \code{"swap"}; see Details.
 #' @param n_iter Swap proposals per start (\code{algorithm = "swap"} only).
 #' @return A list with elements \code{cards} (an \code{n_cards} by
@@ -90,6 +91,7 @@ klue_design <- function(n_cards = 48L, n_blocks = 4L,
                         dgp = DGP_DEFAULT, priors = NULL,
                         n_lvls = 4L, n_start = 8L, seed = 20240601L,
                         algorithm = c("modfed", "swap"), n_iter = 60000L) {
+  rng <- .rng_get(); on.exit(.rng_set(rng), add = TRUE)   # the caller's stream is left as it was
   algorithm <- match.arg(algorithm)
   stopifnot(n_cards %% n_blocks == 0L)
   if (algorithm == "swap") {
@@ -354,7 +356,8 @@ klue_audit_design <- function(design, prior = NULL) {
 #'
 #' A klue design gives every alternative the same attributes, the cost last.
 #' An alternative without one of the attributes gets 0 there, as a status quo
-#' or a labelled alternative usually has. When one attribute has different
+#' or a labelled alternative usually has; a message names the alternatives
+#' whose cost is 0 this way. When one attribute has different
 #' names in different alternatives, \code{rename} gives them one name. The
 #' design's \code{dgp} names the attributes and has no prior, so pass one to
 #' \code{\link{klue_audit_design}}.
@@ -413,6 +416,15 @@ klue_read_ngene <- function(file, price, sheet = "Design | Choice Tasks", rename
   for (i in seq_along(columns))
     cards[, match(alternative[i], alternatives), match(attribute[i], attributes)] <- as.numeric(table[[columns[i]]])
   if (anyNA(cards)) stop("the design has empty cells")
+  no_cost <- setdiff(alternatives, alternative[attribute == price])
+  if (length(no_cost)) {
+    columns_of <- vapply(no_cost, function(a) {
+      own <- attribute[alternative == a]
+      if (length(own)) paste0(" (its columns: ", paste(own, collapse = ", "), ")") else ""
+    }, character(1))
+    message("cost 0 for alternative(s) without a '", price, "' column: ", paste0(no_cost, columns_of, collapse = ", "),
+            ". A cost under another name goes in with rename = c(<name> = \"", price, "\").")
+  }
 
   # The blocks
   block <- if ("Block" %in% names(table)) table$Block else rep(1L, S)
@@ -585,7 +597,7 @@ klue_priors <- function(fit, n_draws = 200L, parameter_uncertainty = TRUE, robus
   L <- .fit_layout(fit)
   # The taste labels: the attributes, then the cost; the constants that follow are left out
   labels <- if (L$C == 1L) L$nm else sub("_class1$", "", grep("_class1$", L$nm, value = TRUE))
-  taste <- labels[seq_len(match(sub("_class1$", "", fit$price[1]), labels))]
+  taste <- labels[seq_len(match(.price_label(fit), labels))]
 
   # One parameter vector per draw: the estimates, or a draw around them
   if (parameter_uncertainty) {
@@ -705,7 +717,9 @@ klue_predict <- function(fit, database, dgp) {
 #'   grand mean \code{beta_bar}.
 #' @param heterogeneity Within-class standard deviation of the individual
 #'   coefficients.
-#' @param seed Integer seed for reproducible simulation.
+#' @param seed Integer seed for reproducible simulation, set with
+#'   \code{set.seed(seed)}: random numbers drawn after the call continue
+#'   from it.
 #' @param class_proportions Optional numeric vector of class shares summing to
 #'   one. When \code{NULL}, classes are equally sized. Ignored when
 #'   \code{covariates = TRUE}.

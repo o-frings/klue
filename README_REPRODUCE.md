@@ -19,7 +19,7 @@ working repository and is not published.
 
 | Path | What it is |
 |------|------------|
-| `klue/` | The R package (0.11.0): LCMNL/MMNL estimators, `klue()` workflow, inference helpers, `klue_simulate`/`klue_simulate_choices`/`klue_design`. Has its own `README.md`, `DESCRIPTION`, `NAMESPACE`, `man/`, `tests/`. |
+| `klue/` | The R package (0.11.1): LCMNL/MMNL estimators, `klue()` workflow, inference helpers, `klue_simulate`/`klue_simulate_choices`/`klue_design`. Has its own `README.md`, `DESCRIPTION`, `NAMESPACE`, `man/`, `tests/`. |
 | `studies/klue_studies.R` | The `klue_study_*` drivers that run every simulation experiment; `source()` it after loading the package. |
 | `dev/` | Orchestration scripts that run the paper's experiments under the randomised and blocked designs, and the package head-to-head. |
 | `R/empirical_*.R` | The five empirical applications (Rhin-Meuse, file names `vittel`; Apollo mode, Apollo Swiss route, Electricity, Swissmetro). Each loads `klue` via `pkgload`. |
@@ -50,7 +50,7 @@ working repository and is not published.
 | Package | Version | Used for |
 |---|---|---|
 | R | 4.3.1 | everything |
-| `klue` | 0.10.0 | every analysis; tag `v0.10.0` (the `klue/` tree now holds 0.11.0, see below) |
+| `klue` | 0.10.0 | every analysis; tag `v0.10.0` (the `klue/` tree now holds 0.11.1, see below) |
 | `apollo` | 0.3.5 | `klue_mmnl()`, every Apollo arm, the mode-choice and Swiss route data |
 | `gmnl` | 1.1-3.2 | the `gmnl_lc` arm of both stress ladders |
 | `mlogit` | 1.0-3.1, side library | `gmnl`'s data preparation |
@@ -60,7 +60,7 @@ working repository and is not published.
 | `cluster` | 2.1.4 (ships with R 4.3.1) | `klue`'s PAM clustering start |
 | `logistf` | 1.26.1 | the Firth regressions |
 
-The results were produced with `klue` 0.10.0 (tag `v0.10.0`). The tree now holds 0.11.0, which reproduces them: its estimation code is that of 0.10.0, and the default blocked design, simulated data with and without a design, random-partition starts, a three-class fit (estimates and robust covariance), the willingness-to-pay functions and `klue()` on the Swiss route data are identical under both versions (checked 18 Dec 2026).
+The results were produced with `klue` 0.10.0 (tag `v0.10.0`). The tree now holds 0.11.1, which reproduces them: its estimation code is that of 0.10.0, and the default blocked design, simulated data with and without a design (the discrete-level data of the design study included), random-partition starts, a three-class fit (estimates and robust covariance), the willingness-to-pay functions and `klue()` on the Swiss route data are identical under both versions, except that `klue_wtp_fn()` differs by rounding in the last digit, a relative difference of 2e-16 (checked 19 Dec 2026).
 
 No package the analyses load from the main library changed while the results
 were produced (the installation dates are in `output/package_versions.csv`;

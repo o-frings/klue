@@ -27,7 +27,8 @@
 #' @param N Respondents per replication.
 #' @param rule Settings from \code{\link{klue_rule}}.
 #' @param reps Replication numbers. Default \code{1:20}.
-#' @param seed Base seed. Default \code{1}.
+#' @param seed Base seed: replication \code{r} uses \code{seed + r}. Default
+#'   \code{1}. The caller's random-number stream is left as it was.
 #' @param n_cores Cores for the latent class starts. Default \code{1}.
 #' @param dir Optional folder that keeps the results between runs.
 #' @param verbose Print one line per replication. Default \code{TRUE}.
@@ -60,6 +61,7 @@
 #' @export
 klue_check_design <- function(design, populations, N, rule = klue_rule(), reps = 1:20, seed = 1L,
                               n_cores = 1L, dir = NULL, verbose = TRUE) {
+  rng <- .rng_get(); on.exit(.rng_set(rng), add = TRUE)   # the caller's stream is left as it was
   dgp <- design$dgp
   if (is.null(design$cards) || is.null(design$T) || is.null(dgp))
     stop("design must come from klue_design() or klue_read_ngene()")
@@ -209,7 +211,9 @@ klue_check_design <- function(design, populations, N, rule = klue_rule(), reps =
   for (name in c("candidates", "classes", "results")) if (!is.null(tables[[name]])) {
     f <- file.path(dir, paste0(name, ".csv"))
     utils::write.csv(tables[[name]], paste0(f, ".tmp"), row.names = FALSE)
-    file.rename(paste0(f, ".tmp"), f)
+    if (!file.rename(paste0(f, ".tmp"), f))
+      warning("could not replace ", f, "; the new table is in ", f, ".tmp, and a resumed check recomputes what ",
+              f, " lacks", call. = FALSE)
   }
 }
 

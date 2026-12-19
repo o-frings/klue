@@ -28,6 +28,39 @@ test_that("one klue_select per population and replication, from a shared seed", 
   expect_equal(again$candidates, ch$candidates)
 })
 
+test_that("klue_simulate leaves the stream of its seed: draws after it depend on the seed only", {
+  saved <- klue:::.rng_get(); on.exit(klue:::.rng_set(saved))
+  after <- function(start) {
+    set.seed(start)
+    klue_simulate(N_per_class = 10, T_tasks = 4, true_K = 2, seed = 5, dgp = klue_dgp(2, 2))
+    runif(3)
+  }
+  expect_identical(after(1), after(2))
+  set.seed(5); fresh <- runif(3)
+  expect_false(identical(after(1), fresh))   # the draws come after the simulation's own
+})
+
+test_that("klue_design and klue_check_design leave the caller's random-number stream as it was", {
+  calls <- list(
+    design = function() .small_design(),
+    check =function() klue_check_design(.small_design(), .pops()["one"], N = 60, rule = .fast_rule(), reps = 1,
+                                         verbose = FALSE))
+  saved <- klue:::.rng_get(); on.exit(klue:::.rng_set(saved))
+  for (name in names(calls)) {
+    set.seed(42); before <- get(".Random.seed", envir = globalenv())
+    calls[[name]]()
+    expect_identical(get(".Random.seed", envir = globalenv()), before, info = name)
+    rm(".Random.seed", envir = globalenv())                 # no stream yet: none is left behind
+    calls[[name]]()
+    expect_false(exists(".Random.seed", envir = globalenv(), inherits = FALSE), info = name)
+  }
+})
+
+test_that("a table that cannot be replaced gives a warning", {
+  dir <- tempfile(); dir.create(dir); dir.create(file.path(dir, "results.csv"))   # a folder where the table goes
+  expect_warning(klue:::.check_save(dir, list(results = data.frame(a = 1))), "could not replace")
+})
+
 test_that("the class table: shares, coefficients and standard errors of every fitted C", {
   d <- .small_design()
   ch <- klue_check_design(d, .pops()["two"], N = 200, rule = .fast_rule(), reps = 1, verbose = FALSE)

@@ -17,7 +17,8 @@ klue_wtp_fn(
 \arguments{
 \item{fit}{An MNL or constant-share LCMNL klue fit.}
 
-\item{num}{Named weights over coefficient labels (constants included).}
+\item{num}{Named weights over coefficient labels (constants included), e.g.
+\code{c(forest = 1)}, or labels, each with weight 1.}
 
 \item{den}{Label of the denominator; default the fit's price coefficient.}
 
