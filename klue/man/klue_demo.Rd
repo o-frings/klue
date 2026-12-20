@@ -21,3 +21,11 @@ Invisibly, the list returned by \code{klue} for the Swiss
 `full = FALSE` (default): C = 1..2, no MMNL (~3 sec). `full = TRUE`:
 C = 1..6 + MMNL benchmark with 500 MLHS draws (a few minutes on one core).
 }
+\examples{
+\donttest{
+if (requireNamespace("apollo", quietly = TRUE)) {
+  res <- klue_demo(verbose = FALSE)
+  res$summary
+}
+}
+}

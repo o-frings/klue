@@ -14,3 +14,6 @@ Returns the active MMNL defaults as a named list. Values can be overridden
 per-call (arguments to \code{klue_mmnl} / \code{klue}) or globally via
 \code{options()} entries \code{klue.mmnl.<name>}.
 }
+\examples{
+klue_mmnl_defaults()
+}

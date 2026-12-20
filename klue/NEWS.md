@@ -1,3 +1,19 @@
+# klue (development version)
+
+Changes for a submission to CRAN, and checks on GitHub.
+
+- `klue_mmnl()` runs Apollo in a separate R process, as the top-level script Apollo is written for (`inst/apollo/estimate_mmnl.R`). Apollo's objects, `lastFuncParam` and `lastFuncGrad` among them, stay in that process, so `klue_mmnl()` leaves the caller's workspace, search path and random-number stream as they were, and no longer attaches apollo. Estimates, covariances and Apollo's status are identical on eight specifications (independent and correlated, normal price from a neutral start, a shared random constant, availability columns, two cores, a failed estimation, output to the console) and on the four Swiss route benchmarks of the paper (M1 to M4, 3000 draws). Each fit takes about one second longer, to start R and load Apollo. With `quiet = FALSE`, Apollo's output reaches the console from that process, outside `sink()` and `capture.output()`. Apollo's warnings are issued again in the calling session, and klue's own messages during `klue_mmnl()` reach the console under `quiet = TRUE` too. A process that ends without a result gives `reason = "apollo_process_error: ..."`.
+
+- `cleanup_apollo()` serves sessions that run Apollo scripts by hand, and returns the names it removed.
+
+- `klue()` writes its CSVs only when `output_dir` is given, to that folder; it wrote them to `output/` in the working directory by default. `write_csv = TRUE` without `output_dir` stops.
+
+- `klue_lcmnl()` with `n_cores > 1` on Windows, which has no forked processes, warns and fits the starts one after another, with the same result; it stopped with an error from `parallel::mclapply()`.
+
+- Every exported function has examples that run (`klue_mmnl()`, `klue_demo()` and `klue_check_design()` in `\donttest`) and a `\value` section.
+
+- A GitHub Actions workflow runs `R CMD check --as-cran` with every test on Linux, macOS and Windows, and the READMEs show its status.
+
 # klue 0.11.2 (2026-12-19)
 
 Checks of the data and the arguments, from tests of 0.11.1: random inputs to every function, fits under reordered, relabelled and rescaled data, and the likelihood, gradient and covariance against numerical derivatives and a direct implementation. Fits of data in klue's layout are unchanged.

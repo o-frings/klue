@@ -1,5 +1,9 @@
 # klue
 
+[![R-CMD-check](https://github.com/o-frings/klue/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/o-frings/klue/actions/workflows/R-CMD-check.yaml)
+[![r-universe](https://o-frings.r-universe.dev/badges/klue)](https://o-frings.r-universe.dev/klue)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/o-frings/klue/blob/main/LICENSE)
+
 Your clue to K. A reusable workflow for specifying latent class multinomial
 logit (LCMNL) models. Implements the hybrid ML / random-utility framework
 from Frings (2026), *Classes or Continuum? A Pre-Registrable Specification
@@ -125,7 +129,7 @@ res$best_C           # the BIC-best number of classes
 res$best_lcmnl       # the fit itself (posteriors, betas, etc.)
 ```
 
-Three CSVs are written to `output/` by default (override with `output_dir`):
+With `output_dir = "output"` (any folder), three CSVs are written there:
 
 - `workflow_summary.csv`
 - `workflow_class_betas.csv`
@@ -150,8 +154,7 @@ The vignette `vignette("before-fielding", package = "klue")` goes from a pilot t
 | `run_mmnl = FALSE` | Skip the independent-normals MMNL benchmark (faster). |
 | `run_mmnl_corr = TRUE` | Additionally estimate a correlated-normals MMNL (full Cholesky covariance). Slower; tests whether heterogeneity is genuinely correlated across attributes. |
 | `output_prefix = "myrun"` | Prefix for the output CSV filenames. |
-| `output_dir = "results"` | Write CSVs somewhere other than `output/`. |
-| `write_csv = FALSE` | Return results in memory only. |
+| `output_dir = "results"` | Write the three CSVs to that folder (none are written without it). |
 
 Full reference: `?klue`. The package exports the `klue_*` names only; the paper's Monte Carlo drivers live in `../studies/klue_studies.R`.
 
@@ -305,12 +308,7 @@ now warns, messages, or stops.
   the same order as 0.6.x, so seeded datasets are bit-identical.
 - The six clustering-start functions collapsed into a registry behind
   `klue_starts(method =, feature_type = c("rp", "onehot"))`.
-- `klue_mmnl(correlation = TRUE/FALSE)` replaces the duplicated
-  independent/correlated MMNL pair. Apollo components are passed to
-  `apollo_validateInputs()` as explicit arguments; `apollo_beta`,
-  `apollo_fixed` and `apollo_probabilities` go through the global environment
-  during estimation, as in Apollo's examples, and the caller's own objects are
-  restored afterwards (since 0.10.0; see NEWS.md).
+- `klue_mmnl(correlation = TRUE/FALSE)` replaces the duplicated independent/correlated MMNL pair. Apollo components are passed to `apollo_validateInputs()` as explicit arguments. Each estimation runs as a top-level script in a separate R process (`inst/apollo/estimate_mmnl.R`), where `apollo_beta`, `apollo_fixed` and `apollo_probabilities` are global as in Apollo's examples, so the caller's workspace is untouched.
 - The 12 study drivers share grid/seed/mclapply/assembly plumbing
   (`R/08_study.R`); per-condition seeds and grids are unchanged.
 - (0.9.3) The 0.6.x alias names are gone; use the `klue_*` names.

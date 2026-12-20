@@ -13,8 +13,19 @@ klue_predict(fit, database, dgp)
 
 \item{dgp}{The dgp of the fit.}
 }
+\value{
+A numeric matrix with one row per row of \code{database} and one column per alternative; each row sums to one over the available alternatives.
+}
 \description{
 Returns the \code{n_obs} x \code{J} matrix of choice probabilities of every
 task row of \code{database}: the MNL probabilities, or for a latent class
 fit their mixture over the classes with the class shares.
+}
+\examples{
+dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+fit <- klue_lcmnl(db, C = 2, dgp = dgp)
+p <- klue_predict(fit, db, dgp)
+head(p)
+mean(max.col(p) == db$CHOICE)
 }

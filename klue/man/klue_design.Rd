@@ -74,3 +74,10 @@ D-error is lowered by swapping two levels within one column; and the blocks
 come from the blocking column with the smallest summed absolute correlation
 with the attribute columns (Ngene's \code{;block = minsum}).
 }
+\examples{
+dgp    <- klue_dgp(n_generic = 2)
+design <- klue_design(n_cards = 12, n_blocks = 2, dgp = dgp, algorithm = "swap",
+                      n_start = 1, n_iter = 2000, seed = 1)
+dim(design$cards)
+design$blocks
+}

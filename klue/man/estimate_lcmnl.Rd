@@ -83,3 +83,10 @@ A list with the fit. \code{converged} (logical) flags a successful
 BFGS on the full parameter vector with analytic gradients. Bypasses Apollo
 entirely: LCMNL involves only discrete mixing.
 }
+\examples{
+dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+st  <- klue_starts(db, C = 2, dgp = dgp)
+fit <- estimate_lcmnl(db, C = 2, start_betas = st$betas, start_shares = st$shares, dgp = dgp)
+fit$LL
+}

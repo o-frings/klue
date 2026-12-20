@@ -24,3 +24,10 @@ Named vector: \code{ratio}, \code{lo}, \code{hi}.
 95\%-by-default CI for \eqn{(a'\beta)/(b'\beta)}. Returns \code{NA} bounds when
 the denominator is not significantly different from zero (unbounded CI).
 }
+\examples{
+dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+fit <- klue_lcmnl(db, C = 2, dgp = dgp)
+klue_fieller(fit, klue_mean_fn(fit, "quality"), klue_mean_fn(fit, "cost"))
+klue_fieller(fit, c(quality_class1 = 1), c(cost_class1 = -1))
+}

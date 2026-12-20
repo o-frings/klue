@@ -16,7 +16,7 @@ klue(
   attr_labels = NULL,
   output_prefix = "workflow",
   output_dir = NULL,
-  write_csv = TRUE,
+  write_csv = !is.null(output_dir),
   verbose = TRUE,
   n_cores = 1L,
   ...
@@ -55,10 +55,12 @@ database attribute or generated as x1, x2, ..., price.}
 \item{output_prefix}{character prefix for the written CSV file names.
 Default "workflow".}
 
-\item{output_dir}{directory for the written CSVs. If NULL, uses OUTPUT_DIR.}
+\item{output_dir}{folder for the CSVs, created if needed. `NULL` (default)
+writes none.}
 
 \item{write_csv}{logical; if TRUE write the summary, class-coefficient and
-model-comparison CSVs. Default TRUE.}
+model-comparison CSVs to `output_dir`. Default TRUE when `output_dir` is
+given.}
 
 \item{verbose}{logical; if TRUE print progress and result tables. Default
 TRUE.}
@@ -82,4 +84,11 @@ Three calling conventions: (1) `database =` canonical wide format;
 column mapping (both forwarded to \code{klue_database}). Loops over
 `C_cands`, optionally estimates the MMNL benchmarks, prints and writes
 summary CSVs, and returns the full results list invisibly.
+}
+\examples{
+dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+res <- klue(database = db, C_cands = 1:2, run_mmnl = FALSE, verbose = FALSE)
+res$summary
+res$best_C
 }

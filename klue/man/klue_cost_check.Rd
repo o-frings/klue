@@ -31,10 +31,11 @@ very large or of the wrong sign. Pass the classes that pass to
 population mean.
 }
 \examples{
-\dontrun{
+dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+fit <- klue_lcmnl(db, C = 2, dgp = dgp)
 check <- klue_cost_check(fit)
 check
 keep <- check$class[check$negative]
-klue_nlcom(fit, klue_wtp_fn(fit, c(forest = 1), keep = keep))
-}
+klue_nlcom(fit, klue_wtp_fn(fit, c(quality = 1), keep = keep))
 }

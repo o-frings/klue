@@ -81,9 +81,8 @@ test_that("random-constant and warm-started correlated fits estimate (Apollo)", 
   # independent point reproduces the independent log-likelihood.
   spec <- klue:::.mmnl_spec(dgp, ind$random)
   b0 <- klue:::.mmnl_indep_to_corr(ind$par, ind$par[!grepl("^sigma_", names(ind$par))], spec)
-  invisible(utils::capture.output(ap <- suppressMessages(
-    klue:::.run_apollo_mmnl(db, 60, b0, dgp = dgp, n_cores = 1, correlation = TRUE,
-                            spec = spec))))
+  ap <- klue:::.run_apollo_mmnl(db, 60, b0, dgp = dgp, n_cores = 1, correlation = TRUE,
+                                spec = spec, log_file = tempfile(fileext = ".log"))
   expect_equal(unname(ap$LLStart), unname(ind$LL), tolerance = 1e-8)
   lc <- klue_lincom(ind, c(mu_x1 = 1, mu_x2 = -1))
   expect_true(is.finite(lc[["estimate"]]))
@@ -182,9 +181,11 @@ test_that("failures report Apollo's reason and keep the independent fit; caller 
   assign("apollo_beta", c(user = 42), envir = globalenv())
   on.exit(if (!had) rm("apollo_beta", envir = globalenv()), add = TRUE)
   set.seed(99); before <- .Random.seed
+  g0 <- ls(globalenv(), all.names = TRUE)
   ok <- klue_mmnl(db, n_draws = 30, n_cores = 1, quiet = TRUE, dgp = dgp)
   expect_identical(get("apollo_beta", envir = globalenv()), c(user = 42))
   expect_identical(.Random.seed, before)
+  expect_setequal(ls(globalenv(), all.names = TRUE), g0)   # Apollo ran in its own process
   expect_true(ok$converged)
   bad <- klue_mmnl(db, correlation = TRUE, n_draws = 30, n_cores = 1, quiet = TRUE,
                    dgp = dgp, estimation_routine = "no_such_routine")
@@ -209,4 +210,15 @@ test_that("klue() leaves a neutral start of the correlated fit alone", {
                                  mmnl_opts = list(n_draws = 30, n_cores = 1)))
   expect_identical(res2$mmnl_corr$start_used, "warm_start")
   expect_true(isTRUE(res2$mmnl_corr$nested_ok))
+})
+
+test_that("an Apollo process that ends without a result is reported, not passed over", {
+  dgp <- klue_dgp(n_generic = 2, n_alternatives = 3)
+  db  <- klue_simulate(N_per_class = 20, T_tasks = 4, true_K = 1, heterogeneity = 0.4,
+                       seed = 9, dgp = dgp)$database
+  skip_if_not_installed("apollo")
+  local_mocked_bindings(.rscript = function(script, args, dest = "") 1L)
+  f <- klue_mmnl(db, n_draws = 30, quiet = TRUE, dgp = dgp)
+  expect_false(f$converged)
+  expect_match(f$reason, "^apollo_process_error: .*status 1 and no result")
 })

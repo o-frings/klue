@@ -24,3 +24,9 @@ Named vector: \code{estimate}, \code{se}, \code{z}, two-sided
 \description{
 Delta-method inference on a function of a klue fit's parameters
 }
+\examples{
+dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+fit <- klue_lcmnl(db, C = 2, dgp = dgp)
+klue_nlcom(fit, function(p) p[["quality_class1"]] / -p[["cost_class1"]])
+}

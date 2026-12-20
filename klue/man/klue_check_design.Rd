@@ -76,14 +76,15 @@ the same time need folders of their own; their tables can be joined with
 \code{rbind}.
 }
 \examples{
-\dontrun{
-design <- klue_design(n_cards = 48, n_blocks = 4, algorithm = "swap")
+\donttest{
+dgp    <- klue_dgp(n_generic = 2)
+design <- klue_design(n_cards = 12, n_blocks = 2, dgp = dgp, algorithm = "swap",
+                      n_start = 1, n_iter = 2000, seed = 1)
 pops <- list(
-  two_classes = klue_population(rbind(c(1, 1, -1, -1, -1.5), c(-1, -1, 1, 1, -1.5)), sd = 0.2),
-  ignore_cost = klue_population(rbind(c(1, 1, 1, 1, -1.5), c(1, 1, 1, 1, 0)), sd = 0.2),
-  continuous  = klue_population(c(0.5, 0.5, 0.5, 0.5, -1.5), sd = 0.5))
-rule <- klue_rule(admissible = list(cost = klue_admit_cost()))
-check <- klue_check_design(design, pops, N = 300, rule = rule, dir = "design_check")
+  two_classes = klue_population(rbind(c(1, -1, -1.5), c(-1, 1, -1.5)), sd = 0.2),
+  continuous  = klue_population(c(0, 0, -1.5), sd = 0.8))
+rule  <- klue_rule(C = 1:2, C_cap = NULL, benchmarks = list(), starts = c(10, 5))
+check <- klue_check_design(design, pops, N = 100, rule = rule, reps = 1:2, verbose = FALSE)
 check$summary
 }
 }

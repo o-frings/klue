@@ -6,6 +6,12 @@
 \usage{
 cleanup_apollo()
 }
+\value{
+The names of the objects removed, invisibly.
+}
 \description{
-Deletes the \code{apollo_*} objects that Apollo requires in the global environment, so a session can mix klue and Apollo runs.
+Deletes the \code{apollo_*} objects that Apollo's own scripts create in the global environment (\code{apollo_control}, \code{apollo_beta}, \code{apollo_fixed}, \code{apollo_draws}, \code{apollo_randCoeff}, \code{apollo_probabilities}, \code{apollo_inputs}, \code{apollo_lcPars}), for a session that runs Apollo scripts by hand. \code{\link{klue_mmnl}} creates none of them: it runs Apollo in a separate R process.
+}
+\examples{
+cleanup_apollo()
 }

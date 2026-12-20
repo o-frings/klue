@@ -23,3 +23,9 @@ Returns \eqn{-\,\mathrm{scale}\times (a'\beta)/(b'\beta)} with a Delta-method
 standard error and 95\% interval. For a plain WTP pass \code{num = c(attr = 1)},
 \code{den = c(cost = 1)}.
 }
+\examples{
+dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+fit <- klue_lcmnl(db, C = 2, dgp = dgp)
+klue_wtp(fit, num = c(quality_class1 = 1), den = c(cost_class1 = 1))
+}

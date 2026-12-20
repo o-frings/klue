@@ -48,6 +48,10 @@ compute_recovery <- function(true_betas, est_betas) {
 #' @param tol Relative eigenvalue tolerance of the rank.
 #' @return A list: \code{derror}, \code{rank} and \code{full_rank} of the
 #'   information at the first prior, and \code{K}.
+#' @examples
+#' dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+#' db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+#' klue_derror(db, dgp, par = c(1, 0.5, -1, 0, 0))
 #' @export
 klue_derror <- function(database, dgp, par = NULL, draws = NULL, tol = 1e-10) {
   Xf <- .design_full(database, dgp); n <- nrow(database); K <- dgp$npc

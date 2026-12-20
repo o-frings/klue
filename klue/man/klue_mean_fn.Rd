@@ -11,9 +11,18 @@ klue_mean_fn(fit, label)
 
 \item{label}{Coefficient label.}
 }
+\value{
+A function of the parameter vector (\code{fit$par}) returning one number, the population mean of the coefficient.
+}
 \description{
 Returns \code{function(par)} giving the share-weighted mean of a labelled
 coefficient over the latent classes, \eqn{\sum_c \pi_c \beta_c} (the
 coefficient itself in an MNL). Pass it to \code{\link{klue_nlcom}}, or as
 numerator and denominator to \code{\link{klue_fieller}} for a ratio of means.
+}
+\examples{
+dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+fit <- klue_lcmnl(db, C = 2, dgp = dgp)
+klue_nlcom(fit, klue_mean_fn(fit, "quality"))
 }

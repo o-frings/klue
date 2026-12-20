@@ -61,6 +61,11 @@
 #'   character vector of parameter names for unit weights) defining \eqn{c'\beta}.
 #' @param robust Use the cluster-robust covariance (default \code{TRUE}).
 #' @return Named vector: \code{estimate}, \code{se}, \code{z}, two-sided \code{p}.
+#' @examples
+#' dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+#' db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+#' fit <- klue_lcmnl(db, C = 2, dgp = dgp)
+#' klue_lincom(fit, c(quality_class1 = 1, quality_class2 = -1))
 #' @export
 klue_lincom <- function(fit, weights, robust = TRUE) {
   cv <- .klue_estV(fit, robust); w <- .klue_wvec(weights, names(cv$est))
@@ -81,6 +86,12 @@ klue_lincom <- function(fit, weights, robust = TRUE) {
 #'   \code{terms} is ignored.
 #' @param tol Relative eigenvalue tolerance of the rank (with \code{fn}).
 #' @return Named vector: \code{chisq}, \code{df}, \code{p}.
+#' @examples
+#' dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+#' db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+#' fit <- klue_lcmnl(db, C = 2, dgp = dgp)
+#' klue_wald(fit, terms = c("access_class1", "access_class2"))
+#' klue_wald(fit, fn = function(p) p[["quality_class1"]] - p[["quality_class2"]])
 #' @export
 klue_wald <- function(fit, terms = NULL, value = 0, robust = TRUE, fn = NULL, tol = 1e-8) {
   if (!is.null(fn)) {
@@ -110,6 +121,11 @@ klue_wald <- function(fit, terms = NULL, value = 0, robust = TRUE, fn = NULL, to
 #' @param scale Multiplier (e.g. currency scaling). Default \code{1}.
 #' @param robust Use the cluster-robust covariance (default \code{TRUE}).
 #' @return Named vector: \code{wtp}, \code{se}, \code{lo}, \code{hi}.
+#' @examples
+#' dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+#' db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+#' fit <- klue_lcmnl(db, C = 2, dgp = dgp)
+#' klue_wtp(fit, num = c(quality_class1 = 1), den = c(cost_class1 = 1))
 #' @export
 klue_wtp <- function(fit, num, den, scale = 1, robust = TRUE) {
   cv <- .klue_estV(fit, robust)
@@ -132,6 +148,12 @@ klue_wtp <- function(fit, num, den, scale = 1, robust = TRUE) {
 #' @param level Confidence level. Default \code{0.95}.
 #' @param robust Use the cluster-robust covariance (default \code{TRUE}).
 #' @return Named vector: \code{ratio}, \code{lo}, \code{hi}.
+#' @examples
+#' dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+#' db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+#' fit <- klue_lcmnl(db, C = 2, dgp = dgp)
+#' klue_fieller(fit, klue_mean_fn(fit, "quality"), klue_mean_fn(fit, "cost"))
+#' klue_fieller(fit, c(quality_class1 = 1), c(cost_class1 = -1))
 #' @export
 klue_fieller <- function(fit, num, den, level = 0.95, robust = TRUE) {
   cv <- .klue_estV(fit, robust)
@@ -166,6 +188,11 @@ klue_fieller <- function(fit, num, den, level = 0.95, robust = TRUE) {
 #' @param margin Positive equivalence margin.
 #' @param robust Use the cluster-robust covariance (default \code{TRUE}).
 #' @return Named vector: \code{estimate}, \code{se}, \code{margin}, \code{p_tost}.
+#' @examples
+#' dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+#' db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+#' fit <- klue_lcmnl(db, C = 2, dgp = dgp)
+#' klue_tost(fit, c(access_class1 = 1, access_class2 = -1), margin = 0.5)
 #' @export
 klue_tost <- function(fit, weights, margin, robust = TRUE) {
   lc <- if (is.function(weights)) klue_nlcom(fit, weights, robust) else klue_lincom(fit, weights, robust)
@@ -187,6 +214,12 @@ klue_tost <- function(fit, weights, margin, robust = TRUE) {
 #' @param label Coefficient label.
 #' @param class Optional class number(s) for a latent class fit.
 #' @return Character vector of parameter names.
+#' @examples
+#' dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+#' db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+#' fit <- klue_lcmnl(db, C = 2, dgp = dgp)
+#' klue_par(fit, "cost", class = 1:2)
+#' fit$par[klue_par(fit, "cost", class = 1:2)]
 #' @export
 klue_par <- function(fit, label, class = NULL) {
   nm <- names(fit$par)
@@ -220,6 +253,11 @@ klue_par <- function(fit, label, class = NULL) {
 #' @return Named vector: \code{estimate}, \code{se}, \code{z}, two-sided
 #'   \code{p}, \code{lo}, \code{hi}. The gradient is a central difference with
 #'   step \code{1e-6 * max(|par_i|, 1)}.
+#' @examples
+#' dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+#' db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+#' fit <- klue_lcmnl(db, C = 2, dgp = dgp)
+#' klue_nlcom(fit, function(p) p[["quality_class1"]] / -p[["cost_class1"]])
 #' @export
 klue_nlcom <- function(fit, fn, robust = TRUE, level = 0.95) {
   if (!(is.numeric(level) && length(level) == 1L && level > 0 && level < 1)) stop("level must be one number between 0 and 1")
@@ -256,6 +294,12 @@ klue_nlcom <- function(fit, fn, robust = TRUE, level = 0.95) {
 #' numerator and denominator to \code{\link{klue_fieller}} for a ratio of means.
 #' @param fit An MNL or constant-share LCMNL klue fit.
 #' @param label Coefficient label.
+#' @return A function of the parameter vector (\code{fit$par}) returning one number, the population mean of the coefficient.
+#' @examples
+#' dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+#' db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+#' fit <- klue_lcmnl(db, C = 2, dgp = dgp)
+#' klue_nlcom(fit, klue_mean_fn(fit, "quality"))
 #' @export
 klue_mean_fn <- function(fit, label) {
   L <- .fit_layout(fit); i <- .klue_idx(L, label, seq_len(L$C))
@@ -288,13 +332,15 @@ klue_mean_fn <- function(fit, label) {
 #'   Not together with \code{class}.
 #' @param left_out \code{"rescale"} (default) or \code{"zero"}: how the mean
 #'   treats the classes not in \code{keep}.
+#' @return A function of the parameter vector (\code{fit$par}) returning one number, the willingness to pay; pass it to \code{\link{klue_nlcom}} for its standard error and interval.
 #' @examples
-#' \dontrun{
-#' # Population mean over classes 1 and 3, leaving out class 2
-#' klue_nlcom(fit, klue_wtp_fn(fit, c(forest = 1), keep = c(1, 3)))
-#' # The same, with class 2 counted at zero willingness to pay
-#' klue_nlcom(fit, klue_wtp_fn(fit, c(forest = 1), keep = c(1, 3), left_out = "zero"))
-#' }
+#' dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+#' db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+#' fit <- klue_lcmnl(db, C = 2, dgp = dgp)
+#' klue_nlcom(fit, klue_wtp_fn(fit, c(quality = 1)))
+#' # Over class 1 only, and with class 2 counted at zero willingness to pay
+#' klue_nlcom(fit, klue_wtp_fn(fit, c(quality = 1), keep = 1))
+#' klue_nlcom(fit, klue_wtp_fn(fit, c(quality = 1), keep = 1, left_out = "zero"))
 #' @export
 klue_wtp_fn <- function(fit, num, den = NULL, scale = 1, class = NULL, keep = NULL,
                         left_out = c("rescale", "zero")) {
@@ -351,12 +397,13 @@ klue_wtp_fn <- function(fit, num, den = NULL, scale = 1, class = NULL, keep = NU
 #'   coefficient \code{cost} with its \code{se} and \code{z}; the one-sided
 #'   \code{p}; and \code{negative}, \code{TRUE} when \code{p < alpha}.
 #' @examples
-#' \dontrun{
+#' dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+#' db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+#' fit <- klue_lcmnl(db, C = 2, dgp = dgp)
 #' check <- klue_cost_check(fit)
 #' check
 #' keep <- check$class[check$negative]
-#' klue_nlcom(fit, klue_wtp_fn(fit, c(forest = 1), keep = keep))
-#' }
+#' klue_nlcom(fit, klue_wtp_fn(fit, c(quality = 1), keep = keep))
 #' @export
 klue_cost_check <- function(fit, price = NULL, alpha = 0.05, robust = TRUE) {
   if (!(is.numeric(alpha) && length(alpha) == 1 && alpha > 0 && alpha < 1))
@@ -425,10 +472,13 @@ klue_cost_check <- function(fit, price = NULL, alpha = 0.05, robust = TRUE) {
 #'   and \code{hi} (95\%), the \code{ratio} of wtp to threshold and
 #'   \code{overshoots}, \code{TRUE} when wtp exceeds the threshold.
 #' @examples
-#' \dontrun{
+#' dgp    <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+#' design <- klue_design(n_cards = 12, n_blocks = 2, dgp = dgp, algorithm = "swap",
+#'                       n_start = 1, n_iter = 2000, seed = 1)
+#' db     <- klue_simulate(N_per_class = 50, true_K = 2, seed = 2, dgp = dgp, design = design)$database
+#' fit    <- klue_lcmnl(db, C = 2, dgp = dgp)
 #' check <- klue_cost_check(fit)
-#' klue_overshoot(fit, database, keep = check$class[check$negative], scale = 100)
-#' }
+#' klue_overshoot(fit, db, keep = check$class[check$negative], from = "worst")$check
 #' @export
 klue_overshoot <- function(fit, database, keep = NULL, left_out = c("rescale", "zero"), scale = 1,
                            from = c("zero", "worst")) {
@@ -517,9 +567,12 @@ klue_overshoot <- function(fit, database, keep = NULL, left_out = c("rescale", "
 #'   alternatives shown at that cost, weighted by the class probabilities for
 #'   a class), \code{chosen} and \code{at_least}.
 #' @examples
-#' \dontrun{
-#' klue_cost_response(pilot_database, pilot_fit, scale = 100)
-#' }
+#' dgp    <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+#' design <- klue_design(n_cards = 12, n_blocks = 2, dgp = dgp, algorithm = "swap",
+#'                       n_start = 1, n_iter = 2000, seed = 1)
+#' db     <- klue_simulate(N_per_class = 50, true_K = 2, seed = 2, dgp = dgp, design = design)$database
+#' fit    <- klue_lcmnl(db, C = 2, dgp = dgp)
+#' klue_cost_response(db, fit)
 #' @export
 klue_cost_response <- function(database, fit = NULL, scale = 1) {
   J <- length(grep("^price_[0-9]+$", names(database)))

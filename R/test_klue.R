@@ -48,7 +48,7 @@ res_vittel <- klue(
   choice_format  = "indicator",
   price_scaling  = 10,
   C_cands        = 1:2, run_mmnl = FALSE,
-  output_prefix  = "validation_vittel", verbose = TRUE
+  output_prefix  = "validation_vittel", output_dir = "output", verbose = TRUE
 )
 all_pass <- check("Vittel", res_vittel$summary, -7234.92460881401, -6328.56968284772) && all_pass
 
@@ -72,7 +72,7 @@ res_mode <- klue(
   avail_col      = c("av_car",   "av_bus",   "av_air",   "av_rail"),
   scalings       = list(time = 60, access = 60, price = 10),
   C_cands        = 1:2, run_mmnl = FALSE,
-  output_prefix  = "validation_mode", verbose = TRUE
+  output_prefix  = "validation_mode", output_dir = "output", verbose = TRUE
 )
 all_pass <- check("Mode choice", res_mode$summary, -3096.56887135365, -2966.02262237717) && all_pass
 
@@ -95,7 +95,7 @@ res_swiss <- klue(
   price_col      = c("tc1", "tc2"),
   scalings       = list(tt = 60, hw = 60, price = 10),
   C_cands        = 1:2, run_mmnl = FALSE,
-  output_prefix  = "validation_swiss", verbose = TRUE
+  output_prefix  = "validation_swiss", output_dir = "output", verbose = TRUE
 )
 all_pass <- check("Swiss route", res_swiss$summary, -1665.61994629559, -1551.58940227507) && all_pass
 
@@ -120,7 +120,7 @@ res_elec <- klue(
   price_col      = c("pf1", "pf2", "pf3", "pf4"),
   scalings       = list(price = 10),
   C_cands        = 1:2, run_mmnl = FALSE,
-  output_prefix  = "validation_electricity", verbose = TRUE
+  output_prefix  = "validation_electricity", output_dir = "output", verbose = TRUE
 )
 all_pass <- check("Electricity", res_elec$summary, -4799.51007020693, -4361.72429162753) && all_pass
 
@@ -147,7 +147,7 @@ res_sm <- klue(
   availability = c("TRAIN_AV", "SM_AV", "CAR_AV"),        # OLD name (alias)
   scalings     = list(time = 100, headway = 100, price = 100),
   C_cands      = 1:2, run_mmnl = FALSE,
-  output_prefix = "validation_swissmetro", verbose = TRUE
+  output_prefix = "validation_swissmetro", output_dir = "output", verbose = TRUE
 )
 all_pass <- check("Swissmetro", res_sm$summary, -7551.62319970711, -6307.88687513661) && all_pass
 

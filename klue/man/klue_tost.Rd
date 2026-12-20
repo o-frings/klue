@@ -23,3 +23,9 @@ Named vector: \code{estimate}, \code{se}, \code{margin}, \code{p_tost}.
 Tests whether \eqn{c'\beta} lies within \eqn{\pm}\code{margin}. A small
 \code{p_tost} rejects non-equivalence (i.e. supports equivalence).
 }
+\examples{
+dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+fit <- klue_lcmnl(db, C = 2, dgp = dgp)
+klue_tost(fit, c(access_class1 = 1, access_class2 = -1), margin = 0.5)
+}

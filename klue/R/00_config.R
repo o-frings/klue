@@ -38,6 +38,10 @@ OUTPUT_DIR <- "output"
 #'   (population-mean coefficients), \code{attr_names}, \code{price_idx},
 #'   \code{par_labels} (the per-class parameter names) and \code{common}
 #'   (positions of the common coefficients).
+#' @examples
+#' dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+#' dgp$par_labels
+#' klue_dgp(n_generic = 2, n_alternatives = 4, asc_map = c(1, 1, 2, 0))$asc_map
 #' @export
 klue_dgp <- function(n_generic = 4, n_alternatives = 3, asc_map = NULL,
                      labels = NULL, asc_labels = NULL, common = NULL) {
@@ -131,6 +135,8 @@ MEMORY_SAVER_MMNL       <- FALSE
 #' \code{options()} entries \code{klue.mmnl.<name>}.
 #'
 #' @return A named list of the currently active defaults.
+#' @examples
+#' klue_mmnl_defaults()
 #' @export
 klue_mmnl_defaults <- function() {
   list(

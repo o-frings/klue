@@ -74,3 +74,12 @@ entry is a length-J character vector of column names (NA = structural zero
 on that alternative). `price_col` is a length-J vector; `avail_col`
 optionally too. `scalings` is keyed by attribute name or "price".
 }
+\examples{
+wide <- data.frame(
+  id = c(1, 1, 2, 2), choice = c(1, 2, 2, 1),
+  time1 = c(30, 20, 40, 30), time2 = c(45, 35, 25, 50),
+  cost1 = c(5, 6, 2, 5), cost2 = c(3, 4, 7, 3))
+klue_database_wide(wide, id_col = "id", choice_col = "choice",
+                   attribute_cols = list(time = c("time1", "time2")),
+                   price_col = c("cost1", "cost2"))
+}

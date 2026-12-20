@@ -53,3 +53,8 @@ Builds the problem-dimension specification shared by the estimators,
 simulators, and study drivers, so they work with a variable number of
 generic attributes and alternatives.
 }
+\examples{
+dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+dgp$par_labels
+klue_dgp(n_generic = 2, n_alternatives = 4, asc_map = c(1, 1, 2, 0))$asc_map
+}

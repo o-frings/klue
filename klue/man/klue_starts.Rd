@@ -53,3 +53,10 @@ Clusters respondents by their choice features, then fits a class-wise MNL to
 produce starting coefficients and class shares for the latent-class
 estimator.
 }
+\examples{
+dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+st <- klue_starts(db, C = 2, method = "pam", dgp = dgp)
+st$betas
+st$shares
+}

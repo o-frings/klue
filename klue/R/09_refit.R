@@ -24,6 +24,12 @@
 #' @param maxit,reltol BFGS settings.
 #' @param n_cores Cores of the multistart.
 #' @return The fit, with \code{failed}.
+#' @examples
+#' dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+#' db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+#' fit <- klue_lcmnl(db, C = 2, dgp = dgp)
+#' refit <- klue_refit(fit, db, dgp)
+#' c(fit$LL, refit$LL)
 #' @export
 klue_refit <- function(fit, database, dgp, start = NULL, multistart = FALSE, membership = NULL,
                        maxit = MAX_ITER, reltol = 1e-10, n_cores = 1L) {

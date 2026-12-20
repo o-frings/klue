@@ -34,3 +34,9 @@ A list of starting values: \code{betas} (\code{C} x \code{n_beta}) and \code{sha
 \description{
 Class-specific MNL fits on random respondent partitions, used in the initialisation ablations.
 }
+\examples{
+dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+starts <- get_random_partition_starts(db, C = 2, n_starts = 3, dgp = dgp)
+length(starts)
+}

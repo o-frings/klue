@@ -42,9 +42,10 @@ Fits the candidates that \code{rule} asks for and applies it; see
 candidates under other settings without refitting.
 }
 \examples{
-\dontrun{
-rule <- klue_rule(admissible = list(cost = klue_admit_cost()))
-sel <- klue_select(database, rule = rule)
-sel$decision
-}
+dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+rule <- klue_rule(C = 1:3, C_cap = NULL, benchmarks = list(), starts = c(10, 5))
+sel  <- klue_select(db, dgp, rule, verbose = FALSE)
+sel$decision$C
+sel$candidates
 }

@@ -154,11 +154,12 @@ klue_admit_share <- function(min_share) {
 #'   \code{lcmnl} (by \code{C}) and \code{mmnl} (by benchmark), and the
 #'   \code{rule}.
 #' @examples
-#' \dontrun{
-#' rule <- klue_rule(admissible = list(cost = klue_admit_cost()))
-#' sel <- klue_select(database, rule = rule)
-#' sel$decision
-#' }
+#' dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+#' db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+#' rule <- klue_rule(C = 1:3, C_cap = NULL, benchmarks = list(), starts = c(10, 5))
+#' sel  <- klue_select(db, dgp, rule, verbose = FALSE)
+#' sel$decision$C
+#' sel$candidates
 #' @export
 klue_select <- function(database, dgp = NULL, rule = klue_rule(), n_cores = 1L, seed = 1L, verbose = TRUE) {
   if (!inherits(rule, "klue_rule")) stop("rule must come from klue_rule()")
@@ -233,6 +234,12 @@ klue_select <- function(database, dgp = NULL, rule = klue_rule(), n_cores = 1L, 
 #'   \code{model} (\code{"lcmnl"}, \code{"mmnl"}, \code{"both"} or
 #'   \code{"none_admissible"}), \code{C} (classes of the model to report, 1 for
 #'   the MNL) and \code{decided_by} (the steps that applied).
+#' @examples
+#' dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+#' db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+#' rule <- klue_rule(C = 1:3, C_cap = NULL, benchmarks = list(), starts = c(10, 5))
+#' sel  <- klue_select(db, dgp, rule, verbose = FALSE)
+#' klue_select_rule(sel$candidates, rule)$C_bic
 #' @export
 klue_select_rule <- function(candidates, rule) {
   if (!inherits(rule, "klue_rule")) stop("rule must come from klue_rule()")

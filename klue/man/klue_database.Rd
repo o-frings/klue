@@ -28,3 +28,12 @@ A data.frame in the canonical wide format with columns `ID`,
 `format = "auto"` infers: named-list `attribute_cols` -> wide;
 `alt_col` present -> long.
 }
+\examples{
+long <- data.frame(
+  id = rep(1:2, each = 4), task = rep(rep(1:2, each = 2), 2), alt = rep(1:2, 4),
+  chosen = c(1, 0, 0, 1, 0, 1, 1, 0),
+  time = c(30, 45, 20, 35, 40, 25, 30, 50), cost = c(5, 3, 6, 4, 2, 7, 5, 3))
+db <- klue_database(long, format = "long", id_col = "id", task_col = "task", alt_col = "alt",
+                    choice_col = "chosen", attribute_cols = "time", price_col = "cost")
+db
+}

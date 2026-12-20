@@ -24,3 +24,10 @@ classes resolves to its class-1 entry when \code{class} is not given (every
 class holds the same value). Use the result as weight names in
 \code{\link{klue_lincom}}, \code{\link{klue_wtp}} and the other tests.
 }
+\examples{
+dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+fit <- klue_lcmnl(db, C = 2, dgp = dgp)
+klue_par(fit, "cost", class = 1:2)
+fit$par[klue_par(fit, "cost", class = 1:2)]
+}

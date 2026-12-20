@@ -39,7 +39,8 @@ dimensions (\code{n_alternatives}, \code{n_beta}, \code{n_generic},
 
 \item{n_cores}{number of cores for the six per-start fits. Default 1
 (sequential). With \code{n_cores > 1} the starts are fit concurrently via
-\code{parallel::mclapply} (fork-based; not available on Windows). The
+\code{parallel::mclapply} (fork-based; on Windows, which has no forks,
+the starts are fitted one after another, with a warning). The
 best-of-six selection is order-deterministic and so is independent of
 \code{n_cores}. Leave at 1 inside the study drivers, which already
 parallelise across conditions -- nesting would oversubscribe the cores.}
@@ -90,4 +91,12 @@ from its own solution. Set \code{screen = FALSE} (or session-wide
 with no polish step -- the pre-0.9.1 code path, kept for exact
 reproduction of results produced with it. Each start logs its LL and
 elapsed time via \code{message()}.
+}
+\examples{
+dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+fit <- klue_lcmnl(db, C = 2, dgp = dgp)
+fit$LL
+fit$par
+fit$class_probs
 }

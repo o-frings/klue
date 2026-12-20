@@ -49,7 +49,8 @@ alternative can be intended, for example to test whether respondents read
 the cards.
 }
 \examples{
-\dontrun{
-klue_audit_design(klue_design(algorithm = "swap"))$summary
-}
+dgp    <- klue_dgp(n_generic = 2)
+design <- klue_design(n_cards = 12, n_blocks = 2, dgp = dgp, algorithm = "swap",
+                      n_start = 1, n_iter = 2000, seed = 1)
+klue_audit_design(design, prior = c(0.5, 0.5, -1))$summary
 }

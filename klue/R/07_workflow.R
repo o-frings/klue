@@ -30,9 +30,11 @@
 #'   database attribute or generated as x1, x2, ..., price.
 #' @param output_prefix character prefix for the written CSV file names.
 #'   Default "workflow".
-#' @param output_dir directory for the written CSVs. If NULL, uses OUTPUT_DIR.
+#' @param output_dir folder for the CSVs, created if needed. `NULL` (default)
+#'   writes none.
 #' @param write_csv logical; if TRUE write the summary, class-coefficient and
-#'   model-comparison CSVs. Default TRUE.
+#'   model-comparison CSVs to `output_dir`. Default TRUE when `output_dir` is
+#'   given.
 #' @param verbose logical; if TRUE print progress and result tables. Default
 #'   TRUE.
 #' @param n_cores cores for the per-start LCMNL fits within each C (forwarded
@@ -44,6 +46,12 @@
 #' @return Invisibly, a list with elements `database`, `dgp`, `lcmnl` (the
 #'   per-C fits), `mmnl`, `mmnl_corr`, `summary`, `class_betas`, `comparison`,
 #'   `best_C` (the BIC-best class count) and `best_lcmnl` (the BIC-best fit).
+#' @examples
+#' dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+#' db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+#' res <- klue(database = db, C_cands = 1:2, run_mmnl = FALSE, verbose = FALSE)
+#' res$summary
+#' res$best_C
 #' @export
 klue <- function(database = NULL,
                  data = NULL,
@@ -56,7 +64,7 @@ klue <- function(database = NULL,
                  attr_labels = NULL,
                  output_prefix = "workflow",
                  output_dir = NULL,
-                 write_csv = TRUE,
+                 write_csv = !is.null(output_dir),
                  verbose = TRUE,
                  n_cores = 1L,
                  ...) {
@@ -89,7 +97,8 @@ klue <- function(database = NULL,
   }
   stopifnot(length(attr_labels) == Ng + 1)
 
-  if (is.null(output_dir)) output_dir <- OUTPUT_DIR
+  if (isTRUE(write_csv) && is.null(output_dir))
+    stop("klue: write_csv = TRUE needs output_dir, the folder for the CSVs", call. = FALSE)
   if (write_csv && !dir.exists(output_dir)) {
     dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
   }
@@ -270,6 +279,13 @@ klue <- function(database = NULL,
 #'   TRUE.
 #' @return Invisibly, the list returned by \code{klue} for the Swiss
 #'   route-choice data.
+#' @examples
+#' \donttest{
+#' if (requireNamespace("apollo", quietly = TRUE)) {
+#'   res <- klue_demo(verbose = FALSE)
+#'   res$summary
+#' }
+#' }
 #' @export
 klue_demo <- function(full = FALSE, verbose = TRUE) {
   if (!requireNamespace("apollo", quietly = TRUE)) {

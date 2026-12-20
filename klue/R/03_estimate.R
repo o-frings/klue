@@ -551,6 +551,12 @@ build_design_matrices <- function(database, dgp = DGP_DEFAULT) {
 #'   \code{C = 1} and \code{"LCMNL"} otherwise. A fit that hits \code{maxit} returns its
 #'   (finite) values with \code{converged = FALSE}; an optimiser error returns
 #'   the failure skeleton with \code{LL = -Inf}.
+#' @examples
+#' dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+#' db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+#' st  <- klue_starts(db, C = 2, dgp = dgp)
+#' fit <- estimate_lcmnl(db, C = 2, start_betas = st$betas, start_shares = st$shares, dgp = dgp)
+#' fit$LL
 #' @export
 estimate_lcmnl <- function(database, C, start_betas = NULL, start_shares = NULL,
                            dgp = DGP_DEFAULT, maxit = MAX_ITER,
@@ -697,6 +703,12 @@ estimate_lcmnl <- function(database, C, start_betas = NULL, start_shares = NULL,
 #'   \code{vcov}/\code{robust_vcov} cover taste params then the membership
 #'   parameters \code{{cov}_class{c}}.
 #' @seealso \code{\link{estimate_lcmnl}}
+#' @examples
+#' dgp <- klue_dgp(n_generic = 2)
+#' db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp,
+#'                      covariates = TRUE)$database
+#' fit <- estimate_lcmnl_cov(db, C = 2, membership = "Z1", dgp = dgp)
+#' fit$gamma
 #' @export
 estimate_lcmnl_cov <- function(database, C, membership = character(0),
                                start_betas = NULL, start_shares = NULL,
@@ -799,6 +811,12 @@ estimate_lcmnl_cov <- function(database, C, membership = character(0),
 #'   string \code{"em"}. \code{model_type} is \code{"MNL"} when \code{C = 1} and
 #'   \code{"LCMNL"} otherwise. A failed fit returns the same fields with
 #'   \code{converged} set to \code{FALSE}.
+#' @examples
+#' dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+#' db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+#' st  <- klue_starts(db, C = 2, dgp = dgp)
+#' fit <- estimate_lcmnl_em(db, C = 2, start_betas = st$betas, start_shares = st$shares, dgp = dgp)
+#' fit$LL
 #' @export
 estimate_lcmnl_em <- function(database, C, start_betas = NULL,
                               start_shares = NULL, dgp = DGP_DEFAULT,
@@ -899,7 +917,8 @@ estimate_lcmnl_em <- function(database, C, start_betas = NULL,
 #' @param feature_type "rp" (default) or "onehot" clustering features.
 #' @param n_cores number of cores for the six per-start fits. Default 1
 #'   (sequential). With \code{n_cores > 1} the starts are fit concurrently via
-#'   \code{parallel::mclapply} (fork-based; not available on Windows). The
+#'   \code{parallel::mclapply} (fork-based; on Windows, which has no forks,
+#'   the starts are fitted one after another, with a warning). The
 #'   best-of-six selection is order-deterministic and so is independent of
 #'   \code{n_cores}. Leave at 1 inside the study drivers, which already
 #'   parallelise across conditions -- nesting would oversubscribe the cores.
@@ -932,6 +951,13 @@ estimate_lcmnl_em <- function(database, C, start_betas = NULL,
 #' @param maxit,reltol BFGS settings of the full-precision fits.
 #' @param cluster_cap maximum respondents clustered for the starts (see
 #'   \code{\link{get_all_starts}}).
+#' @examples
+#' dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+#' db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+#' fit <- klue_lcmnl(db, C = 2, dgp = dgp)
+#' fit$LL
+#' fit$par
+#' fit$class_probs
 #' @export
 klue_lcmnl <- function(database, C, dgp = DGP_DEFAULT,
                        estimator = c("ml", "em"),
@@ -1003,6 +1029,11 @@ klue_lcmnl <- function(database, C, dgp = DGP_DEFAULT,
                     nm, if (is.null(res)) paste0("error: ", err) else sprintf("%.1f", res$LL),
                     (proc.time()[["elapsed"]] - t0) / 60))
     if (is.null(res)) structure(err, class = "klue_start_error") else res
+  }
+  if (n_cores > 1L && .Platform$OS.type == "windows") {
+    warning("klue_lcmnl: n_cores > 1 forks R processes, which Windows does not ",
+            "support; the starts are fitted one after another", call. = FALSE)
+    n_cores <- 1L
   }
   fits <- if (n_cores > 1L && length(nm_ok) > 1L) {
     invisible(gc(FALSE))   # shrink the heap the forked children inherit (COW)

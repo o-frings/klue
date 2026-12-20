@@ -101,6 +101,13 @@
 #'   alternative is the reference. Attributes `attr_labels` (attribute and price
 #'   labels, suffixed by scaling where applicable), `n_alternatives` (J), and
 #'   `n_generic` (number of generic attributes) are attached.
+#' @examples
+#' long <- data.frame(
+#'   id = rep(1:2, each = 4), task = rep(rep(1:2, each = 2), 2), alt = rep(1:2, 4),
+#'   chosen = c(1, 0, 0, 1, 0, 1, 1, 0),
+#'   time = c(30, 45, 20, 35, 40, 25, 30, 50), cost = c(5, 3, 6, 4, 2, 7, 5, 3))
+#' klue_database_long(long, id_col = "id", task_col = "task", alt_col = "alt", choice_col = "chosen",
+#'                    attribute_cols = "time", price_col = "cost", scalings = list(time = 60))
 #' @export
 klue_database_long <- function(data,
                                id_col, task_col, alt_col, choice_col,
@@ -273,6 +280,14 @@ klue_database_long <- function(data,
 #'   (attribute and price labels, suffixed by scaling where applicable),
 #'   `n_alternatives` (J), and `n_generic` (number of generic attributes) are
 #'   attached.
+#' @examples
+#' wide <- data.frame(
+#'   id = c(1, 1, 2, 2), choice = c(1, 2, 2, 1),
+#'   time1 = c(30, 20, 40, 30), time2 = c(45, 35, 25, 50),
+#'   cost1 = c(5, 6, 2, 5), cost2 = c(3, 4, 7, 3))
+#' klue_database_wide(wide, id_col = "id", choice_col = "choice",
+#'                    attribute_cols = list(time = c("time1", "time2")),
+#'                    price_col = c("cost1", "cost2"))
 #' @export
 klue_database_wide <- function(data,
                                id_col, task_col = NULL, choice_col,
@@ -405,6 +420,14 @@ klue_database_wide <- function(data,
 #'   `price_1..price_J`, and `CHOICE` (the chosen alternative index in
 #'   `1..J`). The last alternative is the reference. Attributes `attr_labels`,
 #'   `n_alternatives`, and `n_generic` are attached.
+#' @examples
+#' long <- data.frame(
+#'   id = rep(1:2, each = 4), task = rep(rep(1:2, each = 2), 2), alt = rep(1:2, 4),
+#'   chosen = c(1, 0, 0, 1, 0, 1, 1, 0),
+#'   time = c(30, 45, 20, 35, 40, 25, 30, 50), cost = c(5, 3, 6, 4, 2, 7, 5, 3))
+#' db <- klue_database(long, format = "long", id_col = "id", task_col = "task", alt_col = "alt",
+#'                     choice_col = "chosen", attribute_cols = "time", price_col = "cost")
+#' db
 #' @export
 klue_database <- function(data, format = c("auto", "long", "wide"), ...) {
   format <- match.arg(format)

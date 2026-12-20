@@ -179,6 +179,12 @@ KLUE_CLUSTER_METHODS <- c("kmeans", "gmm", "hc_ward", "hc_complete",
 #' @return A list with `betas` (a C-by-n_beta matrix of class-wise starting
 #'   coefficients) and `shares` (a length-C vector of class shares), or NULL if
 #'   the chosen clustering method failed to return labels.
+#' @examples
+#' dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+#' db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+#' st <- klue_starts(db, C = 2, method = "pam", dgp = dgp)
+#' st$betas
+#' st$shares
 #' @export
 klue_starts <- function(database, C, method = "kmeans", features = NULL,
                         feature_type = c("rp", "onehot"), dgp = DGP_DEFAULT,
@@ -210,6 +216,12 @@ klue_starts <- function(database, C, method = "kmeans", features = NULL,
 #' @param cluster_cap Maximum respondents clustered (a fixed-seed subsample above it).
 #' @param screen See \code{\link{klue_starts}}.
 #' @return A list of starting values: \code{betas} (\code{C} x \code{n_beta}) and \code{shares}, or a list of such lists.
+#' @examples
+#' dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+#' db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+#' starts <- get_all_starts(db, C = 2, dgp = dgp)
+#' names(starts)
+#' starts$kmeans$shares
 #' @export
 get_all_starts <- function(database, C, dgp = DGP_DEFAULT,
                            feature_type = c("rp", "onehot"),
@@ -240,6 +252,11 @@ get_all_starts <- function(database, C, dgp = DGP_DEFAULT,
 #' @param seed Integer seed.
 #' @param dgp DGP specification from \code{\link{klue_dgp}}.
 #' @return A list of starting values: \code{betas} (\code{C} x \code{n_beta}) and \code{shares}, or a list of such lists.
+#' @examples
+#' dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+#' db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+#' starts <- get_mnl_perturbation_starts(db, C = 2, n_starts = 3, dgp = dgp)
+#' length(starts)
 #' @export
 get_mnl_perturbation_starts <- function(database, C, n_starts = 50L,
                                         jitter_sd = 0.5, seed = 1L,
@@ -276,6 +293,11 @@ get_mnl_perturbation_starts <- function(database, C, n_starts = 50L,
 #'   seed of its own, so a subset gives the same starts as the full set.
 #'   Default all.
 #' @return A list of starting values: \code{betas} (\code{C} x \code{n_beta}) and \code{shares}, or a list of such lists.
+#' @examples
+#' dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+#' db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+#' starts <- get_random_partition_starts(db, C = 2, n_starts = 3, dgp = dgp)
+#' length(starts)
 #' @export
 get_random_partition_starts <- function(database, C, n_starts = 50L,
                                         seed = 1L, dgp = DGP_DEFAULT, which = seq_len(n_starts)) {

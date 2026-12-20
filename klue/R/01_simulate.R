@@ -86,6 +86,12 @@ generate_segment_deviations <- function(K_classes, n_beta = 5L) {
 #'   largest absolute correlation between the blocking column and an attribute
 #'   column. \code{priors} holds the priors as a matrix of draws (one row for a
 #'   vector), the default prior of \code{\link{klue_audit_design}}.
+#' @examples
+#' dgp    <- klue_dgp(n_generic = 2)
+#' design <- klue_design(n_cards = 12, n_blocks = 2, dgp = dgp, algorithm = "swap",
+#'                       n_start = 1, n_iter = 2000, seed = 1)
+#' dim(design$cards)
+#' design$blocks
 #' @export
 klue_design <- function(n_cards = 48L, n_blocks = 4L,
                         dgp = DGP_DEFAULT, priors = NULL,
@@ -264,9 +270,10 @@ klue_design <- function(n_cards = 48L, n_blocks = 4L,
 #'   per block. \code{blocks}: one row per attribute column with its
 #'   correlation with the block number (\code{NA} for a constant column).
 #' @examples
-#' \dontrun{
-#' klue_audit_design(klue_design(algorithm = "swap"))$summary
-#' }
+#' dgp    <- klue_dgp(n_generic = 2)
+#' design <- klue_design(n_cards = 12, n_blocks = 2, dgp = dgp, algorithm = "swap",
+#'                       n_start = 1, n_iter = 2000, seed = 1)
+#' klue_audit_design(design, prior = c(0.5, 0.5, -1))$summary
 #' @export
 klue_audit_design <- function(design, prior = NULL) {
   cards <- design$cards; dgp <- design$dgp
@@ -375,10 +382,15 @@ klue_audit_design <- function(design, prior = NULL) {
 #'   \code{alternatives} (the names, in the order of the cards' rows) and
 #'   \code{choice_situation} (Ngene's number of each card).
 #' @examples
-#' \dontrun{
-#' d <- klue_read_ngene("design.xlsx", price = "cost")
-#' klue_audit_design(d, prior = c(0.5, 0.5, -1))$summary
-#' }
+#' # A table in Ngene's layout: choice situations, blocks and <alternative>.<attribute> columns
+#' ngene <- data.frame(
+#'   "Choice situation" = 1:4, Block = c(1, 1, 2, 2),
+#'   "alt1.quality" = c(0, 1, 0, 1), "alt1.cost" = c(10, 20, 30, 40),
+#'   "alt2.quality" = c(1, 0, 1, 0), "alt2.cost" = c(30, 10, 40, 20),
+#'   check.names = FALSE)
+#' design <- klue_read_ngene(ngene, price = "cost")
+#' design$cards
+#' klue_audit_design(design, prior = c(0.5, -0.05))$summary
 #' @export
 klue_read_ngene <- function(file, price, sheet = "Design | Choice Tasks", rename = NULL,
                             add_status_quo = FALSE) {
@@ -530,6 +542,14 @@ klue_read_ngene <- function(file, price, sheet = "Design | Choice Tasks", rename
 #'   \code{n_alternatives}, \code{n_generic} and \code{n_beta}
 #'   (\code{\link{klue_dgp}}).
 #' @return The database with a simulated \code{CHOICE} column.
+#' @examples
+#' dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+#' db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+#' fit <- klue_lcmnl(db, C = 2, dgp = dgp)
+#' set.seed(2)
+#' betas <- klue_draw_betas(fit, N = length(unique(db$ID)))
+#' db2   <- klue_simulate_choices(db, betas, dgp)
+#' table(db2$CHOICE)
 #' @export
 klue_simulate_choices <- function(database, betas, dgp) {
   N <- max(database$ID); k <- if (is.matrix(betas)) ncol(betas) else length(betas)
@@ -554,6 +574,13 @@ klue_simulate_choices <- function(database, betas, dgp) {
 #' the drawn classes are in \code{attr(, "class_draw")}.
 #' @param fit An MNL or constant-share LCMNL klue fit.
 #' @param N Number of respondents.
+#' @return An \code{N} x \code{npc} numeric matrix with one row per respondent and columns named by coefficient label; a latent class fit adds the attribute \code{class_draw}, the class drawn for each respondent.
+#' @examples
+#' dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+#' db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+#' fit <- klue_lcmnl(db, C = 2, dgp = dgp)
+#' set.seed(2)
+#' head(klue_draw_betas(fit, N = 5))
 #' @export
 klue_draw_betas <- function(fit, N) {
   if (fit$model_type == "MNL")
@@ -587,11 +614,12 @@ klue_draw_betas <- function(fit, N) {
 #' @param robust Use the cluster-robust covariance (default \code{TRUE}).
 #' @return An \code{n_draws} x \code{n_beta} matrix named by the taste labels.
 #' @examples
-#' \dontrun{
-#' set.seed(1)
-#' priors <- klue_priors(pilot_fit, n_draws = 200)
-#' design <- klue_design(n_cards = 48, n_blocks = 4, dgp = dgp, priors = priors, algorithm = "swap")
-#' }
+#' dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+#' db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+#' fit <- klue_lcmnl(db, C = 2, dgp = dgp)
+#' set.seed(2)
+#' priors <- klue_priors(fit, n_draws = 20)
+#' dim(priors)
 #' @export
 klue_priors <- function(fit, n_draws = 200L, parameter_uncertainty = TRUE, robust = TRUE) {
   if (!(is.numeric(n_draws) && length(n_draws) == 1L && n_draws >= 1 && n_draws == round(n_draws))) stop("n_draws must be one whole number, 1 or more")
@@ -693,6 +721,14 @@ klue_population <- function(means, shares = NULL, sd = 0) {
 #' @param fit An MNL or constant-share LCMNL klue fit.
 #' @param database Canonical database (\code{CHOICE} is not used).
 #' @param dgp The dgp of the fit.
+#' @return A numeric matrix with one row per row of \code{database} and one column per alternative; each row sums to one over the available alternatives.
+#' @examples
+#' dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+#' db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+#' fit <- klue_lcmnl(db, C = 2, dgp = dgp)
+#' p <- klue_predict(fit, db, dgp)
+#' head(p)
+#' mean(max.col(p) == db$CHOICE)
 #' @export
 klue_predict <- function(fit, database, dgp) {
   .check_estimated(fit)
@@ -748,6 +784,11 @@ klue_predict <- function(fit, database, dgp) {
 #'   \code{individual_betas}, \code{N}, \code{T}, \code{K}, and \code{dgp};
 #'   when \code{covariates = TRUE} it also contains \code{Z1} and \code{Z2}
 #'   (and adds these columns to \code{database}).
+#' @examples
+#' dgp <- klue_dgp(n_generic = 2)
+#' sim <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)
+#' head(sim$database)
+#' table(sim$true_class)
 #' @export
 klue_simulate <- function(N_per_class = 150, T_tasks = 20, true_K = 2,
                           separation = 1.0, heterogeneity = 0.25,

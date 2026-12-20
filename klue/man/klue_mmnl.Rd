@@ -127,10 +127,10 @@ A list describing the fit. `converged` is Apollo's
   `independent_fit` where there was one, and the Apollo log tail and path
   when `quiet` is `TRUE`.
 
-  Side effects: during estimation the Apollo objects live in the global
-  environment, as Apollo requires; any `apollo_*` objects the caller had
-  there are restored afterwards, and so is the random-number stream, which
-  Apollo reseeds when it makes its draws.
+  Apollo runs in a separate R process (`Rscript`), as the top-level script
+  it is written for, so its objects never enter the caller's workspace and
+  the caller's random-number stream is untouched. Apollo's warnings are
+  issued again in the calling session.
 }
 \description{
 Estimates a mixed logit with Apollo the way Apollo's own example scripts
@@ -147,4 +147,16 @@ Correlated flavour (`correlation = TRUE`): a full lower-triangular Cholesky
 covariance over the random parameters, started from the independent
 estimates (Apollo's `apollo_readBeta` step: the same means, the independent
 standard deviations on the diagonal, zero correlations).
+}
+\examples{
+\donttest{
+if (requireNamespace("apollo", quietly = TRUE)) {
+  dgp <- klue_dgp(n_generic = 2)
+  db  <- klue_simulate(N_per_class = 50, T_tasks = 6, true_K = 1, heterogeneity = 0.4,
+                       seed = 1, dgp = dgp)$database
+  mm  <- klue_mmnl(db, n_draws = 100, dgp = dgp)
+  print(c(LL = mm$LL, BIC = mm$BIC))
+  print(rbind(mu = mm$mu, sigma = mm$sigma))
+}
+}
 }

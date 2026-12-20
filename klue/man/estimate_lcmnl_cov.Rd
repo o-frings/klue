@@ -47,6 +47,13 @@ last class as reference (\code{gamma_C = 0}). The class-specific taste model
 is identical to \code{\link{estimate_lcmnl}}; only the share model changes.
 With no covariates this reduces exactly to the constant-share LCMNL.
 }
+\examples{
+dgp <- klue_dgp(n_generic = 2)
+db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp,
+                     covariates = TRUE)$database
+fit <- estimate_lcmnl_cov(db, C = 2, membership = "Z1", dgp = dgp)
+fit$gamma
+}
 \seealso{
 \code{\link{estimate_lcmnl}}
 }

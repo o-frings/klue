@@ -1,5 +1,9 @@
 # klue
 
+[![R-CMD-check](https://github.com/o-frings/klue/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/o-frings/klue/actions/workflows/R-CMD-check.yaml)
+[![r-universe](https://o-frings.r-universe.dev/badges/klue)](https://o-frings.r-universe.dev/klue)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/o-frings/klue/blob/main/LICENSE)
+
 Your clue to K. An R package for specifying latent class multinomial logit
 (LCMNL) models, plus the full reproduction materials for the paper it
 implements:

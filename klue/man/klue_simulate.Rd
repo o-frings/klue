@@ -81,3 +81,9 @@ binary Z2). With \code{design} from \code{klue_design()}, respondents share
 their block's cards; otherwise attributes are drawn fresh per row,
 optionally correlated via \code{attr_corr}.
 }
+\examples{
+dgp <- klue_dgp(n_generic = 2)
+sim <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)
+head(sim$database)
+table(sim$true_class)
+}

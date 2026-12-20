@@ -30,11 +30,12 @@
 #     chosen alternative's (see .make_apollo_prob_mmnl), because Apollo 0.3.5
 #     returns NaN otherwise; the probabilities are unchanged.
 #
-# Apollo's API requires apollo_* objects in the global environment. During an
-# estimation klue assigns apollo_beta, apollo_fixed and apollo_probabilities
-# there, as the examples' top-level script has them; cleanup_apollo() removes
-# every .apollo_globals name afterwards, and klue_mmnl() then restores whatever
-# the caller had under those names.
+# Apollo is written for top-level scripts: its analytic gradient finds
+# apollo_probabilities in the global environment, and it leaves lastFuncParam
+# and lastFuncGrad there. klue therefore runs each estimation as such a script,
+# inst/apollo/estimate_mmnl.R, in its own R process (.run_apollo_mmnl), where
+# apollo_beta, apollo_fixed and apollo_probabilities are global as in the
+# examples. The caller's workspace and random-number stream are untouched.
 
 .apollo_globals <- c("apollo_control", "apollo_beta", "apollo_fixed",
                      "apollo_draws", "apollo_randCoeff",
@@ -42,11 +43,15 @@
 
 #' Remove Apollo's global objects
 #'
-#' Deletes the \code{apollo_*} objects that Apollo requires in the global environment, so a session can mix klue and Apollo runs.
+#' Deletes the \code{apollo_*} objects that Apollo's own scripts create in the global environment (\code{apollo_control}, \code{apollo_beta}, \code{apollo_fixed}, \code{apollo_draws}, \code{apollo_randCoeff}, \code{apollo_probabilities}, \code{apollo_inputs}, \code{apollo_lcPars}), for a session that runs Apollo scripts by hand. \code{\link{klue_mmnl}} creates none of them: it runs Apollo in a separate R process.
+#' @return The names of the objects removed, invisibly.
+#' @examples
+#' cleanup_apollo()
 #' @export
 cleanup_apollo <- function() {
-  drop <- intersect(.apollo_globals, ls(envir = .GlobalEnv, all.names = TRUE))
-  if (length(drop)) rm(list = drop, envir = .GlobalEnv)
+  drop <- intersect(.apollo_globals, ls(envir = globalenv(), all.names = TRUE))
+  if (length(drop)) rm(list = drop, envir = globalenv())
+  invisible(drop)
 }
 
 # Parameter specification shared by the builders. The namespace is
@@ -184,15 +189,14 @@ cleanup_apollo <- function() {
 # apollo_estimate call at Apollo's default settings (estimationRoutine, BGW by
 # default, is passed through; writeIter = FALSE only skips the iterations
 # file). All components go to apollo_validateInputs as explicit arguments
-# (officially supported); apollo_beta (the start), apollo_fixed and
-# apollo_probabilities also sit in the global environment during estimation,
-# as in the examples' top-level script (Apollo's apollo_expandLoop validates
-# its rewrite at the global apollo_beta, and apollo_dVdB fetches the global
-# apollo_probabilities for analytic gradients). cleanup_apollo() removes them
-# afterwards and also clears stray apollo_* objects at entry (they would
-# otherwise leak in through validateInputs' globalenv fallback).
+# (officially supported). The estimation runs as the script
+# inst/apollo/estimate_mmnl.R in a separate R process (Rscript --vanilla, with
+# this session's library paths), which reads its inputs from one file and
+# writes the parts of Apollo's model that klue reads to another; see the header
+# of this file for why. Its output goes to `log_file`, or to the console when
+# `log_file` is NULL, and Apollo's warnings are issued again here.
 # Returns Apollo's model, or list(klue_error = <message>) when validation or
-# estimation stops with an error.
+# estimation stops with an error or the process ends without a result.
 .run_apollo_mmnl <- function(database, n_draws, start_beta,
                              dgp                = DGP_DEFAULT,
                              n_cores            = NULL,
@@ -200,12 +204,8 @@ cleanup_apollo <- function() {
                              estimation_routine = ESTIMATION_ROUTINE_MMNL,
                              correlation        = FALSE,
                              spec               = .mmnl_spec(dgp),
-                             memory_saver       = FALSE) {
-  # apollo_estimate expects the apollo package on the search path; attach it if
-  # a caller only loaded the namespace (apollo is Suggests since 0.9.2).
-  if (!"package:apollo" %in% search())
-    try(suppressMessages(attachNamespace("apollo")), silent = TRUE)
-  cleanup_apollo()
+                             memory_saver       = FALSE,
+                             log_file           = NULL) {
   if (is.null(n_cores)) n_cores <- getOption("klue.mmnl.n_cores", 1L)
   n_cores <- max(1L, as.integer(n_cores))
 
@@ -236,41 +236,42 @@ cleanup_apollo <- function() {
     intraNormDraws = c()
   )
   has_avail <- all(paste0("av_", 1:dgp$n_alternatives) %in% names(database))
-  probabilities <- .make_apollo_prob_mmnl(dgp, has_avail = has_avail, spec = spec)
-  # register cleanup BEFORE the global assignment so an error anywhere below
-  # cannot leak apollo_probabilities into the caller's global environment
-  on.exit(cleanup_apollo(), add = TRUE)
-  assign("apollo_beta",          start_beta,    envir = .GlobalEnv)
-  assign("apollo_fixed",         c(),           envir = .GlobalEnv)
-  assign("apollo_probabilities", probabilities, envir = .GlobalEnv)
-
-  inputs <- tryCatch(
-    apollo::apollo_validateInputs(
-      apollo_beta      = start_beta,
-      apollo_fixed     = c(),
-      database         = database,
-      apollo_control   = control,
-      apollo_draws     = draws,
-      apollo_randCoeff = .make_apollo_randCoeff(dgp, correlation, spec = spec)
-    ),
-    error = function(e) list(klue_error = paste0("apollo_validateInputs_error: ",
-                                                   conditionMessage(e)))
-  )
-  if (!is.null(inputs$klue_error)) return(inputs)
-
-  tryCatch(
-    apollo::apollo_estimate(
-      apollo_beta          = start_beta,
-      apollo_fixed         = c(),
-      apollo_probabilities = probabilities,
-      apollo_inputs        = inputs,
-      estimate_settings    = list(estimationRoutine = estimation_routine,
-                                  writeIter         = FALSE)
-    ),
-    error = function(e) list(klue_error = paste0("apollo_estimate_error: ",
-                                                 conditionMessage(e)))
-  )
+  script <- system.file("apollo", "estimate_mmnl.R", package = "klue")
+  if (!nzchar(script))
+    stop("klue_mmnl: the script apollo/estimate_mmnl.R is missing from the ",
+         "klue installation; reinstall klue", call. = FALSE)
+  in_file  <- tempfile("klue_apollo_in_",  fileext = ".rds")
+  out_file <- tempfile("klue_apollo_out_", fileext = ".rds")
+  on.exit(unlink(c(in_file, out_file)), add = TRUE)
+  saveRDS(list(lib_paths         = .libPaths(),
+               start_beta        = start_beta,
+               database          = database,
+               control           = control,
+               draws             = draws,
+               randCoeff         = .make_apollo_randCoeff(dgp, correlation, spec = spec),
+               probabilities     = .make_apollo_prob_mmnl(dgp, has_avail = has_avail,
+                                                          spec = spec),
+               estimate_settings = list(estimationRoutine = estimation_routine,
+                                        writeIter         = FALSE)),
+          in_file)
+  status <- .rscript(script, c(in_file, out_file),
+                     dest = if (is.null(log_file)) "" else log_file)
+  res <- if (file.exists(out_file)) tryCatch(readRDS(out_file), error = function(e) NULL)
+  if (is.null(res))
+    return(list(klue_error = paste0(
+      "apollo_process_error: the R process running Apollo ended with status ", status,
+      " and no result", if (!is.null(log_file)) paste0("; its output is in ", log_file))))
+  for (w in res$warnings) warning(w, call. = FALSE)
+  res$model
 }
+
+# Runs an R script in a separate process (Rscript --vanilla) with the given
+# arguments, its output and messages to `dest` ("" for the console). Returns
+# the exit status; the caller reports a run that left no result.
+.rscript <- function(script, args, dest = "")
+  suppressWarnings(system2(file.path(R.home("bin"), "Rscript"),
+                           c("--vanilla", shQuote(script), shQuote(args)),
+                           stdout = dest, stderr = dest))
 
 # Map an independent fit's estimates onto the correlated parameterisation at the
 # point where the two models coincide, the apollo_readBeta step of Apollo's
@@ -392,10 +393,21 @@ cleanup_apollo <- function() {
 #'   `independent_fit` where there was one, and the Apollo log tail and path
 #'   when `quiet` is `TRUE`.
 #'
-#'   Side effects: during estimation the Apollo objects live in the global
-#'   environment, as Apollo requires; any `apollo_*` objects the caller had
-#'   there are restored afterwards, and so is the random-number stream, which
-#'   Apollo reseeds when it makes its draws.
+#'   Apollo runs in a separate R process (`Rscript`), as the top-level script
+#'   it is written for, so its objects never enter the caller's workspace and
+#'   the caller's random-number stream is untouched. Apollo's warnings are
+#'   issued again in the calling session.
+#' @examples
+#' \donttest{
+#' if (requireNamespace("apollo", quietly = TRUE)) {
+#'   dgp <- klue_dgp(n_generic = 2)
+#'   db  <- klue_simulate(N_per_class = 50, T_tasks = 6, true_K = 1, heterogeneity = 0.4,
+#'                        seed = 1, dgp = dgp)$database
+#'   mm  <- klue_mmnl(db, n_draws = 100, dgp = dgp)
+#'   print(c(LL = mm$LL, BIC = mm$BIC))
+#'   print(rbind(mu = mm$mu, sigma = mm$sigma))
+#' }
+#' }
 #' @export
 klue_mmnl <- function(database,
                       correlation        = FALSE,
@@ -427,20 +439,6 @@ klue_mmnl <- function(database,
               "bounds setting)", call. = FALSE)
   spec <- .mmnl_spec(dgp, random, price)
   r    <- spec$random
-  # Restore on exit whatever the caller had under Apollo's global names and
-  # the caller's random-number stream (Apollo reseeds it when making draws).
-  # Registered first and run last (the handlers below are prepended).
-  snap <- mget(intersect(.apollo_globals, ls(envir = .GlobalEnv, all.names = TRUE)),
-               envir = .GlobalEnv)
-  had_seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-  old_seed <- if (had_seed) get(".Random.seed", envir = .GlobalEnv)
-  on.exit({
-    cleanup_apollo()
-    for (nm in names(snap)) assign(nm, snap[[nm]], envir = .GlobalEnv)
-    if (had_seed) assign(".Random.seed", old_seed, envir = .GlobalEnv)
-    else if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
-      rm(".Random.seed", envir = .GlobalEnv)
-  }, add = TRUE)
   if (!is.null(warm_start)) {
     if (!identical(warm_start$sd_scale, "linear"))
       stop("klue_mmnl: `warm_start` comes from klue < 0.10.0, whose sigma_* ",
@@ -460,10 +458,6 @@ klue_mmnl <- function(database,
       warning("klue_mmnl: `start = \"", start, "\"` is ignored because a ",
               "`warm_start` is given", call. = FALSE)
   }
-  # apollo_estimate expects the apollo package on the search path (it looks up
-  # "package:apollo"); attach it if a caller only loaded the namespace.
-  if (!"package:apollo" %in% search())
-    try(suppressMessages(attachNamespace("apollo")), silent = TRUE)
   d <- klue_mmnl_defaults()
   if (is.null(n_draws))            n_draws            <- d$n_draws
   if (is.null(draws_type))         draws_type         <- d$draws_type
@@ -484,24 +478,10 @@ klue_mmnl <- function(database,
                            memory_saver = memory_saver)
   }
 
-  cleanup_apollo()
-
-  # If `quiet`, redirect Apollo's output to a tempfile whose last 40 lines are
+  # If `quiet`, Apollo's output goes to a tempfile whose last 40 lines are
   # attached to a failing result (the file is kept for inspection).
   log_file <- tempfile(pattern = if (correlation) "klue_mmnl_corr_" else "klue_mmnl_",
                        fileext = ".log")
-  if (isTRUE(quiet)) {
-    old_sink_out <- sink.number()
-    old_sink_msg <- sink.number(type = "message")
-    msg_con <- file(log_file, open = "at")
-    sink(log_file)
-    sink(msg_con, type = "message")
-    on.exit({
-      while (sink.number() > old_sink_out) sink()
-      while (sink.number(type = "message") > old_sink_msg) sink(type = "message")
-      try(close(msg_con), silent = TRUE)
-    }, add = TRUE, after = FALSE)
-  }
 
   N <- length(unique(database$ID))
   n_beta <- dgp$n_beta; n_generic <- dgp$n_generic
@@ -645,7 +625,8 @@ klue_mmnl <- function(database,
                             draws_type = draws_type,
                             estimation_routine = estimation_routine,
                             correlation = correlation, spec = spec,
-                            memory_saver = memory_saver)
+                            memory_saver = memory_saver,
+                            log_file = if (isTRUE(quiet)) log_file)
   if (!is.null(model$klue_error))
     return(fail_with(model$klue_error, beta0 = beta0, start_used = start_used))
   if (!isTRUE(model$successfulEstimation))

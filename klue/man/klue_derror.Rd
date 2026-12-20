@@ -30,3 +30,8 @@ used), with the constants among the \code{K = npc} parameters (Ngene's
 \code{;con}). The information sums over the rows, so the value matches
 Ngene's D-error for one respondent answering every row.
 }
+\examples{
+dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+klue_derror(db, dgp, par = c(1, 0.5, -1, 0, 0))
+}

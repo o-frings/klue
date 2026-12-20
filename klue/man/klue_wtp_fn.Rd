@@ -32,6 +32,9 @@ Not together with \code{class}.}
 \item{left_out}{\code{"rescale"} (default) or \code{"zero"}: how the mean
 treats the classes not in \code{keep}.}
 }
+\value{
+A function of the parameter vector (\code{fit$par}) returning one number, the willingness to pay; pass it to \code{\link{klue_nlcom}} for its standard error and interval.
+}
 \description{
 Returns \code{function(par)} giving \eqn{-\mathrm{scale}\, a'\beta / \beta_{den}}:
 in an MNL the ratio, in an LCMNL its share-weighted mean over the classes
@@ -50,10 +53,11 @@ classes count with a willingness to pay of zero, so the mean still describes
 the whole sample.
 }
 \examples{
-\dontrun{
-# Population mean over classes 1 and 3, leaving out class 2
-klue_nlcom(fit, klue_wtp_fn(fit, c(forest = 1), keep = c(1, 3)))
-# The same, with class 2 counted at zero willingness to pay
-klue_nlcom(fit, klue_wtp_fn(fit, c(forest = 1), keep = c(1, 3), left_out = "zero"))
-}
+dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+fit <- klue_lcmnl(db, C = 2, dgp = dgp)
+klue_nlcom(fit, klue_wtp_fn(fit, c(quality = 1)))
+# Over class 1 only, and with class 2 counted at zero willingness to pay
+klue_nlcom(fit, klue_wtp_fn(fit, c(quality = 1), keep = 1))
+klue_nlcom(fit, klue_wtp_fn(fit, c(quality = 1), keep = 1, left_out = "zero"))
 }

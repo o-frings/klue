@@ -84,3 +84,11 @@ attribute/price column name; `price_scaling` is a shortcut for the price
 column. Tasks where any alternative is unavailable (avail_col == 0) and
 respondents with fewer tasks than the panel maximum are dropped.
 }
+\examples{
+long <- data.frame(
+  id = rep(1:2, each = 4), task = rep(rep(1:2, each = 2), 2), alt = rep(1:2, 4),
+  chosen = c(1, 0, 0, 1, 0, 1, 1, 0),
+  time = c(30, 45, 20, 35, 40, 25, 30, 50), cost = c(5, 3, 6, 4, 2, 7, 5, 3))
+klue_database_long(long, id_col = "id", task_col = "task", alt_col = "alt", choice_col = "chosen",
+                   attribute_cols = "time", price_col = "cost", scalings = list(time = 60))
+}

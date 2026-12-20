@@ -32,3 +32,10 @@ A list of starting values: \code{betas} (\code{C} x \code{n_beta}) and \code{sha
 \description{
 Starting taste coefficients and class shares for \code{C} classes from every clustering method in \code{KLUE_CLUSTER_METHODS}, as used by the multistart in \code{\link{klue_lcmnl}}.
 }
+\examples{
+dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+starts <- get_all_starts(db, C = 2, dgp = dgp)
+names(starts)
+starts$kmeans$shares
+}

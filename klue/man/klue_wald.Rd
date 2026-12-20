@@ -29,3 +29,10 @@ Named vector: \code{chisq}, \code{df}, \code{p}.
 \description{
 Joint Wald test that a set of coefficients equals a value
 }
+\examples{
+dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+fit <- klue_lcmnl(db, C = 2, dgp = dgp)
+klue_wald(fit, terms = c("access_class1", "access_class2"))
+klue_wald(fit, fn = function(p) p[["quality_class1"]] - p[["quality_class2"]])
+}

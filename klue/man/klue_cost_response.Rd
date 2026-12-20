@@ -46,7 +46,10 @@ shares mix the cost with the other attributes on the cards; the test of
 a class's cost coefficient is \code{\link{klue_cost_check}}.
 }
 \examples{
-\dontrun{
-klue_cost_response(pilot_database, pilot_fit, scale = 100)
-}
+dgp    <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+design <- klue_design(n_cards = 12, n_blocks = 2, dgp = dgp, algorithm = "swap",
+                      n_start = 1, n_iter = 2000, seed = 1)
+db     <- klue_simulate(N_per_class = 50, true_K = 2, seed = 2, dgp = dgp, design = design)$database
+fit    <- klue_lcmnl(db, C = 2, dgp = dgp)
+klue_cost_response(db, fit)
 }

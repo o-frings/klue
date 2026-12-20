@@ -68,8 +68,11 @@ Means over classes follow \code{\link{klue_wtp_fn}}, so \code{keep} and
 as fixed.
 }
 \examples{
-\dontrun{
+dgp    <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+design <- klue_design(n_cards = 12, n_blocks = 2, dgp = dgp, algorithm = "swap",
+                      n_start = 1, n_iter = 2000, seed = 1)
+db     <- klue_simulate(N_per_class = 50, true_K = 2, seed = 2, dgp = dgp, design = design)$database
+fit    <- klue_lcmnl(db, C = 2, dgp = dgp)
 check <- klue_cost_check(fit)
-klue_overshoot(fit, database, keep = check$class[check$negative], scale = 100)
-}
+klue_overshoot(fit, db, keep = check$class[check$negative], from = "worst")$check
 }

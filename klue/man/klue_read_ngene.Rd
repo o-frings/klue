@@ -53,8 +53,13 @@ design's \code{dgp} names the attributes and has no prior, so pass one to
 \code{\link{klue_audit_design}}.
 }
 \examples{
-\dontrun{
-d <- klue_read_ngene("design.xlsx", price = "cost")
-klue_audit_design(d, prior = c(0.5, 0.5, -1))$summary
-}
+# A table in Ngene's layout: choice situations, blocks and <alternative>.<attribute> columns
+ngene <- data.frame(
+  "Choice situation" = 1:4, Block = c(1, 1, 2, 2),
+  "alt1.quality" = c(0, 1, 0, 1), "alt1.cost" = c(10, 20, 30, 40),
+  "alt2.quality" = c(1, 0, 1, 0), "alt2.cost" = c(30, 10, 40, 20),
+  check.names = FALSE)
+design <- klue_read_ngene(ngene, price = "cost")
+design$cards
+klue_audit_design(design, prior = c(0.5, -0.05))$summary
 }

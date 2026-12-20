@@ -28,3 +28,12 @@ canonical wide database from the utilities \eqn{V_j = x_j'\beta}. There is
 no separate ASC block: alternative-specific constants and framing shifts are
 carried as indicator attributes of the database.
 }
+\examples{
+dgp <- klue_dgp(n_generic = 2, labels = c("quality", "access", "cost"))
+db  <- klue_simulate(N_per_class = 50, T_tasks = 8, true_K = 2, seed = 1, dgp = dgp)$database
+fit <- klue_lcmnl(db, C = 2, dgp = dgp)
+set.seed(2)
+betas <- klue_draw_betas(fit, N = length(unique(db$ID)))
+db2   <- klue_simulate_choices(db, betas, dgp)
+table(db2$CHOICE)
+}

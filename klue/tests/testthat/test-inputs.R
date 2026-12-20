@@ -48,3 +48,29 @@ test_that("a Wald test of terms with a singular covariance stops and points to f
   expect_error(klue_wald(fit, terms = c("a1", "a2")), "is singular.*fn = function")
   expect_equal(unname(klue_wald(fit, fn = function(q) q[c("a1", "a2")])["df"]), 1)
 })
+
+test_that("klue() writes CSVs only to a folder it is given", {
+  dgp <- klue_dgp(n_generic = 2, n_alternatives = 3)
+  db  <- klue_simulate(N_per_class = 30, T_tasks = 5, true_K = 1, seed = 4, dgp = dgp)$database
+  wd <- tempfile("klue_wd_"); dir.create(wd); old <- setwd(wd); on.exit(setwd(old), add = TRUE)
+  res <- klue(database = db, C_cands = 1, run_mmnl = FALSE, verbose = FALSE)
+  expect_identical(list.files(wd, recursive = TRUE, all.files = TRUE), character(0))
+  expect_error(klue(database = db, C_cands = 1, run_mmnl = FALSE, verbose = FALSE, write_csv = TRUE),
+               "write_csv = TRUE needs output_dir")
+  out <- file.path(wd, "res")
+  klue(database = db, C_cands = 1, run_mmnl = FALSE, verbose = FALSE, output_dir = out)
+  expect_setequal(list.files(out), c("workflow_summary.csv", "workflow_class_betas.csv"))
+})
+
+test_that("n_cores = 2 gives the fit of one core, with a warning on Windows", {
+  dgp <- klue_dgp(n_generic = 2, n_alternatives = 3)
+  db  <- klue_simulate(N_per_class = 40, T_tasks = 5, true_K = 2, seed = 6, dgp = dgp)$database
+  one <- suppressMessages(klue_lcmnl(db, C = 2, dgp = dgp, n_cores = 1))
+  if (.Platform$OS.type == "windows") {
+    expect_warning(two <- suppressMessages(klue_lcmnl(db, C = 2, dgp = dgp, n_cores = 2)), "Windows")
+  } else {
+    expect_no_warning(two <- suppressMessages(klue_lcmnl(db, C = 2, dgp = dgp, n_cores = 2)))
+  }
+  expect_identical(two$par, one$par)
+  expect_identical(two$LL, one$LL)
+})
