@@ -24,17 +24,14 @@ c(
   # 2. Software citation (version auto-updates from meta$Version)
   bibentry(
     bibtype     = "Manual",
-    title       = paste0("klue: Hybrid Machine Learning and Random-Utility ",
-                         "Workflow for Latent Class Multinomial Logit Model ",
-                         "Specification"),
+    title       = "klue: Machine Learning Workflow to Specify Latent Class Logit Models",
     author      = person("Oliver", "Frings"),
     year        = pkg_year,
     note        = sprintf("R package version %s", pkg_ver),
     url         = "https://github.com/o-frings/klue",
     textVersion =
-      sprintf(paste("Frings, O. (%s). klue: Hybrid Machine Learning and",
-                    "Random-Utility Workflow for Latent Class Multinomial",
-                    "Logit Model Specification.",
+      sprintf(paste("Frings, O. (%s). klue: Machine Learning Workflow",
+                    "to Specify Latent Class Logit Models.",
                     "R package version %s.",
                     "https://github.com/o-frings/klue"),
               pkg_year, pkg_ver)

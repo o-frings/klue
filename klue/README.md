@@ -182,9 +182,7 @@ the software itself, and the upstream packages it builds on**:
 
 - Frings, O. (2026). *Classes or Continuum? A Pre-Registrable Specification
   Rule for Latent Class Logit Models*. Working paper.
-- Frings, O. (2026). *klue: Hybrid Machine Learning and Random-Utility
-  Workflow for Latent Class Multinomial Logit Model Specification*.
-  R package. https://github.com/o-frings/klue
+- Frings, O. (2026). *klue: Machine Learning Workflow to Specify Latent Class Logit Models*. R package. https://github.com/o-frings/klue
 - Hess, S., & Palma, D. (2019). *Apollo: a flexible, powerful and
   customisable freeware package for choice model estimation and
   application*. Journal of Choice Modelling, 32, 100170.

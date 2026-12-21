@@ -1,4 +1,4 @@
-#' klue: Hybrid ML and Random-Utility Workflow for LCMNL Specification
+#' klue: Machine Learning Workflow to Specify Latent Class Logit Models
 #'
 #' Implements the three-step workflow of Frings (2026) for specifying latent
 #' class multinomial logit models: a maximum-likelihood multi-start initialised

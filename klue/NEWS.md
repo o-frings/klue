@@ -10,6 +10,8 @@ Changes for a submission to CRAN, and checks on GitHub.
 
 - `klue_lcmnl()` with `n_cores > 1` on Windows, which has no forked processes, warns and fits the starts one after another, with the same result; it stopped with an error from `parallel::mclapply()`.
 
+- The title is "Machine Learning Workflow to Specify Latent Class Logit Models", 62 characters, within CRAN's limit of 65. It was "Hybrid Machine Learning and Random-Utility Workflow for Latent Class Multinomial Logit Model Specification". `citation("klue")`, the CITATION.cff files and the Zenodo metadata carry the new title.
+
 - Every exported function has examples that run (`klue_mmnl()`, `klue_demo()` and `klue_check_design()` in `\donttest`) and a `\value` section.
 
 - A GitHub Actions workflow runs `R CMD check --as-cran` with every test on Linux, macOS and Windows, and the READMEs show its status.

@@ -3,7 +3,7 @@
 \docType{package}
 \name{klue-package}
 \alias{klue-package}
-\title{klue: Hybrid ML and Random-Utility Workflow for LCMNL Specification}
+\title{klue: Machine Learning Workflow to Specify Latent Class Logit Models}
 \description{
 Implements the three-step workflow of Frings (2026) for specifying latent
 class multinomial logit models: a maximum-likelihood multi-start initialised
